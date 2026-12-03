@@ -1,7 +1,7 @@
 import { GeneratedValue } from '@/i18n/generated'
 import { Fragment } from 'react'
-import { cookies } from 'next/headers'
-import { redirect } from 'next/navigation'
+import { cookies, headers } from 'next/headers'
+import { notFound, redirect } from 'next/navigation'
 import { and, count, eq, isNull } from 'drizzle-orm'
 import { Toaster } from 'sonner'
 import { db, withSuperAdmin } from '@beaconhs/db'
@@ -27,6 +27,8 @@ import { resolveWalkthroughs } from '@/lib/walkthroughs/service'
 import { RegulatoryTerminologyProvider } from '@/components/regulatory-terminology'
 import { getPlatformBranding } from '@/lib/platform-branding-config'
 import { resolveHospitalityPropertyContext } from '@/lib/hospitality/property-context'
+import { loadEnabledModuleKeys } from '@/lib/module-entitlements/server'
+import { moduleEntitlementForPath } from '@/lib/module-entitlements/routes'
 
 // Every page in the authenticated app shell requires the per-request context
 // (auth + tenant + RLS-scoped DB), so none can be statically prerendered.
@@ -40,6 +42,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     const sessionUser = await getSessionUser()
     redirect(sessionUser ? '/auth/continue' : '/login')
   }
+  const pathname = (await headers()).get('x-uvanoo-pathname') ?? ''
   const [shellT, commonT] = await Promise.all([getTranslations('Shell'), getTranslations('Common')])
 
   const defaultCollapsed = (await cookies()).get('sidebar_collapsed')?.value === '1'
@@ -54,6 +57,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     walkthroughs,
     platformBranding,
     propertyContext,
+    enabledModules,
   ] = await Promise.all([
     withSuperAdmin(db, async (tx) => {
       const [t] = await tx
@@ -80,8 +84,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ctx.db((tx) => resolveWalkthroughs(ctx, tx)),
     getPlatformBranding(),
     resolveHospitalityPropertyContext(ctx),
+    loadEnabledModuleKeys(ctx),
   ])
   if (!tenant) redirect('/login')
+
+  const routeModule = moduleEntitlementForPath(pathname)
+  if (routeModule && !enabledModules.has(routeModule)) notFound()
 
   // The account menu shows the real signed-in account. Prefer the tenant display
   // name (consistent with the rest of the app), then the session name/email.

@@ -5,6 +5,7 @@ import { authenticateApiKey } from '@/lib/api/auth'
 import { BUILDER_APP_READ_PERMISSION, listBuilderApps } from '@/lib/api/builder-apps'
 import { ApiError, errorResponse, noStore } from '@/lib/api/errors'
 import { keyHasPermission } from '@/lib/api/permissions'
+import { assertApiModuleEntitled } from '@/lib/api/module-entitlements'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -12,6 +13,7 @@ export const runtime = 'nodejs'
 export async function GET(req: Request): Promise<NextResponse> {
   try {
     const { ctx, key } = await authenticateApiKey(req)
+    await assertApiModuleEntitled(ctx, 'platform.builder')
     if (!keyHasPermission(key.permissions, BUILDER_APP_READ_PERMISSION)) {
       throw ApiError.forbidden(
         `This key cannot list Builder apps — grant permission ${BUILDER_APP_READ_PERMISSION}.`,

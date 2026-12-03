@@ -52,7 +52,10 @@ export default async function TenantEntitlementsPage({
                 </div>
                 <Label>
                   {translateHospitality('m_18f842f77b3c8b')}
-                  <Select name="state" defaultValue={row?.state ?? 'disabled'}>
+                  <Select
+                    name="state"
+                    defaultValue={row?.state ?? (module.defaultEnabled ? 'enabled' : 'disabled')}
+                  >
                     <option value="enabled">Enabled</option>
                     <option value="disabled">Disabled</option>
                   </Select>

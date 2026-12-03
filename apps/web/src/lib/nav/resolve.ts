@@ -32,7 +32,7 @@ import {
   PINNED_FORM_DEFAULT_ICON,
   withMissingModules,
 } from './registry'
-import { effectiveModuleKeys } from '@/lib/module-entitlements/policy'
+import { resolveEffectiveModuleKeys } from '@/lib/module-entitlements/policy'
 import type { ModuleKey } from '@/lib/module-entitlements/catalogue'
 import { getEffectiveRoleKeys } from '@/lib/effective-roles'
 import { templateAccessWhere } from '@/app/(app)/apps/_lib/access'
@@ -119,21 +119,8 @@ export async function resolveNavGroups(
       effectiveUntil: tenantModuleEntitlements.effectiveUntil,
     })
     .from(tenantModuleEntitlements)
-    .where(
-      and(
-        eq(tenantModuleEntitlements.tenantId, ctx.tenantId),
-        eq(tenantModuleEntitlements.state, 'enabled'),
-        or(
-          isNull(tenantModuleEntitlements.effectiveFrom),
-          lte(tenantModuleEntitlements.effectiveFrom, now),
-        ),
-        or(
-          isNull(tenantModuleEntitlements.effectiveUntil),
-          gt(tenantModuleEntitlements.effectiveUntil, now),
-        ),
-      ),
-    )
-  const entitledModules = effectiveModuleKeys(entitlementRows.map((row) => row.moduleKey))
+    .where(eq(tenantModuleEntitlements.tenantId, ctx.tenantId))
+  const entitledModules = resolveEffectiveModuleKeys(entitlementRows, now)
 
   // Batch-resolve pinned form templates → name / icon.
   const formIds = [

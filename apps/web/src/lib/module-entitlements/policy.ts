@@ -1,4 +1,10 @@
-import { getModuleDefinition, isModuleKey, type ModuleKey } from './catalogue'
+import {
+  getModuleDefinition,
+  isModuleEnabledByDefault,
+  isModuleKey,
+  MODULE_CATALOGUE,
+  type ModuleKey,
+} from './catalogue'
 
 /** The error surfaced by a server action or route when a licensed module is off. */
 export class ModuleNotEntitledError extends Error {
@@ -21,6 +27,33 @@ export function assertModuleKey(value: string): asserts value is ModuleKey {
  */
 export function effectiveModuleKeys(values: readonly string[]): Set<ModuleKey> {
   return new Set(values.filter(isModuleKey))
+}
+
+type ModuleEntitlementRecord = EntitlementWindow & { moduleKey: string }
+
+function isEntitlementWindowActive(row: EntitlementWindow, now: Date): boolean {
+  return (
+    (row.effectiveFrom === null || row.effectiveFrom <= now) &&
+    (row.effectiveUntil === null || row.effectiveUntil > now)
+  )
+}
+
+/** Resolves catalogue defaults plus effective tenant-specific overrides. */
+export function resolveEffectiveModuleKeys(
+  rows: readonly ModuleEntitlementRecord[],
+  now: Date,
+): Set<ModuleKey> {
+  const enabled = new Set<ModuleKey>(
+    MODULE_CATALOGUE.filter((module) => isModuleEnabledByDefault(module.key)).map(
+      (module) => module.key,
+    ),
+  )
+  for (const row of rows) {
+    if (!isModuleKey(row.moduleKey) || !isEntitlementWindowActive(row, now)) continue
+    if (row.state === 'enabled') enabled.add(row.moduleKey)
+    else enabled.delete(row.moduleKey)
+  }
+  return enabled
 }
 
 export function isModuleEntitled(values: readonly string[], moduleKey: ModuleKey): boolean {

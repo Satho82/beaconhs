@@ -759,6 +759,17 @@ For an inbound data-sync connection, the schedule controls automatic runs only. 
 
 The platform policy can let tenants choose their own provider, force every tenant to use the platform provider, or disable AI everywhere. API keys are encrypted at rest. Removing a key disables that saved provider; it does not bypass a platform default that still applies.
 
+## Turn tenant modules on or off
+
+Platform super-admins control which sidebar modules are available for each tenant. Tenant administrators can manage navigation order, but cannot enable a module that the platform has turned off.
+
+1. Open **Platform**, then **Tenants**.
+2. Open the tenant and choose **Modules**.
+3. Set the required module to **Enabled** or **Disabled**, then click **Save**.
+4. Use the optional effective dates only when the change should start or end on a planned date.
+
+When a module is disabled, it is removed from the tenant sidebar and direct links to that module are unavailable. Existing role permissions still apply after a module is enabled. The platform control pages remain available so a super-admin can restore a module.
+
 ## Configure the platform email provider
 
 Platform super-admins set the default provider used for sign-in links, invitations, password resets, and tenants without their own provider.

@@ -1,5 +1,20 @@
 import type { ModuleKey } from '../module-entitlements/catalogue'
 const NAV_MODULE_ENTITLEMENTS: Partial<Record<string, ModuleKey>> = {
+  dashboard: 'platform.dashboard',
+  assistant: 'platform.assistant',
+  feed: 'platform.feed',
+  my: 'platform.workspace',
+  notifications: 'platform.inbox',
+  hazid: 'platform.hazard-assessments',
+  tools: 'platform.tools',
+  documents: 'platform.documents',
+  help: 'platform.user-guide',
+  locations: 'platform.locations',
+  ppe: 'platform.ppe',
+  insights: 'platform.insights',
+  reports: 'platform.reports',
+  admin: 'platform.admin',
+  forms: 'platform.builder',
   hospitality: 'hospitality.properties',
   compliance: 'hospitality.compliance',
   'hospitality-maintenance': 'hospitality.maintenance',
@@ -15,30 +30,14 @@ const NAV_MODULE_ENTITLEMENTS: Partial<Record<string, ModuleKey>> = {
   equipment: 'core.assets-reminders',
   'hospitality-metering': 'core.metering',
 }
-const DEFAULT_ENABLED_MODULES = new Set<ModuleKey>([
-  'core.diary-tasks',
-  'core.risk',
-  'core.inspections',
-  'core.incidents',
-  'core.action-plans',
-  'core.training',
-  'core.people',
-  'core.handover',
-  'core.assets-reminders',
-  'core.metering',
-])
-
 export function isNavModuleEntitled(
   moduleKey: string,
   entitledModules: ReadonlySet<ModuleKey>,
-  configuredModules: ReadonlySet<ModuleKey> = new Set(),
 ): boolean {
-  const requiredEntitlement = NAV_MODULE_ENTITLEMENTS[moduleKey]
-  if (!requiredEntitlement || entitledModules.has(requiredEntitlement)) return true
-  // Newly introduced core modules remain visible to existing tenants until a
-  // Platform Admin explicitly saves their entitlement. That preserves service
-  // continuity while still making the saved Enabled/Disabled state authoritative.
-  return (
-    DEFAULT_ENABLED_MODULES.has(requiredEntitlement) && !configuredModules.has(requiredEntitlement)
-  )
+  const requiredEntitlement = moduleEntitlementForNav(moduleKey)
+  return !requiredEntitlement || entitledModules.has(requiredEntitlement)
+}
+
+export function moduleEntitlementForNav(moduleKey: string): ModuleKey | undefined {
+  return NAV_MODULE_ENTITLEMENTS[moduleKey]
 }

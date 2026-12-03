@@ -1,8 +1,8 @@
 import { GeneratedValue } from '@/i18n/generated'
 import { Fragment } from 'react'
 import type { CSSProperties } from 'react'
-import { cookies } from 'next/headers'
-import { redirect } from 'next/navigation'
+import { cookies, headers } from 'next/headers'
+import { notFound, redirect } from 'next/navigation'
 import { and, count, eq, isNull } from 'drizzle-orm'
 import { Toaster } from 'sonner'
 import { db, withSuperAdmin } from '@beaconhs/db'
@@ -30,6 +30,9 @@ import { RegulatoryTerminologyProvider } from '@/components/regulatory-terminolo
 import { getPlatformBranding } from '@/lib/platform-branding-config'
 import { resolveHospitalityPropertyContext } from '@/lib/hospitality/property-context'
 import { resolveTenantPrimaryAction } from '@/lib/theme-governance'
+
+import { isTenantModuleEntitled } from '@/lib/module-entitlements/server'
+import { moduleEntitlementForPath } from '@/lib/module-entitlements/routes'
 
 type TenantThemeStyle = CSSProperties & Record<'--tenant-primary-action', string>
 
@@ -91,6 +94,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const navGroups = await ctx.db((tx) =>
     resolveNavGroups(ctx, tx, propertyContext.activePropertyId),
   )
+  const routeModule = moduleEntitlementForPath((await headers()).get('x-uvanoo-pathname') ?? '')
+  if (routeModule && !(await isTenantModuleEntitled(ctx, routeModule))) notFound()
+
   // Global navigation, loaders and account chrome always use the platform
   // identity. Tenant branding is reserved for tenant-owned PWF/PDF/report
   // output and must never replace the platform logo in the application shell.

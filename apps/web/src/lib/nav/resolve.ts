@@ -34,7 +34,7 @@ import {
   PINNED_FORM_DEFAULT_ICON,
   withMissingModules,
 } from './registry'
-import { effectiveModuleKeys } from '@/lib/module-entitlements/policy'
+import { resolveEffectiveModuleKeys } from '@/lib/module-entitlements/policy'
 import type { ModuleKey } from '@/lib/module-entitlements/catalogue'
 import { getEffectiveRoleKeys } from '@/lib/effective-roles'
 import { templateAccessWhere } from '@/app/(app)/apps/_lib/access'
@@ -113,17 +113,7 @@ export async function resolveNavGroups(
     })
     .from(tenantModuleEntitlements)
     .where(eq(tenantModuleEntitlements.tenantId, ctx.tenantId))
-  const entitledModules = effectiveModuleKeys(
-    entitlementRows
-      .filter(
-        (row) =>
-          row.state === 'enabled' &&
-          (row.effectiveFrom === null || row.effectiveFrom <= now) &&
-          (row.effectiveUntil === null || row.effectiveUntil > now),
-      )
-      .map((row) => row.moduleKey),
-  )
-  const configuredModules = effectiveModuleKeys(entitlementRows.map((row) => row.moduleKey))
+  const entitledModules = resolveEffectiveModuleKeys(entitlementRows, now)
 
   // Batch-resolve pinned form templates → name / icon.
   const formIds = [
@@ -159,7 +149,7 @@ export async function resolveNavGroups(
     const items: SidebarNavItem[] = []
     for (const item of g.items) {
       if (item.hidden) continue
-      const resolved = resolveItem(item, ctx, formMeta, entitledModules, configuredModules)
+      const resolved = resolveItem(item, ctx, formMeta, entitledModules)
       if (resolved) items.push(resolved)
     }
     if (items.length > 0) {
@@ -183,12 +173,11 @@ function resolveItem(
   ctx: RequestContext,
   formMeta: Map<string, { name: string; iconKey: string | null; key: string | null }>,
   entitledModules: Set<ModuleKey>,
-  configuredModules: Set<ModuleKey>,
 ): SidebarNavItem | null {
   if (item.kind === 'module') {
     const mod = moduleByKey(item.moduleKey)
     if (!mod || mod.boardHidden) return null // stale/removed module key
-    if (!isNavModuleEntitled(mod.key, entitledModules, configuredModules)) return null
+    if (!isNavModuleEntitled(mod.key, entitledModules)) return null
     if (mod.requiredPermission && !can(ctx, mod.requiredPermission)) return null
     if (mod.requiredAnyPermission?.length && !mod.requiredAnyPermission.some((p) => can(ctx, p))) {
       return null
@@ -219,7 +208,7 @@ function resolveItem(
   // a module item. Truly custom external/internal links remain available.
   const linkedModule = NAV_MODULES.find((mod) => mod.href === item.href)
   if (linkedModule) {
-    if (!isNavModuleEntitled(linkedModule.key, entitledModules, configuredModules)) return null
+    if (!isNavModuleEntitled(linkedModule.key, entitledModules)) return null
     if (linkedModule.requiredPermission && !can(ctx, linkedModule.requiredPermission)) return null
     if (
       linkedModule.requiredAnyPermission?.length &&

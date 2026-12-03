@@ -11,6 +11,8 @@ import { readEntityRows } from '@/lib/api/query'
 import { keyHasPermission, readPermissionForEntity } from '@/lib/api/permissions'
 import { createEntity, isWritable, writePermissionForEntity } from '@/lib/api/write'
 import { runIdempotentMutation } from '@/lib/api/idempotency'
+import { assertApiModuleEntitled } from '@/lib/api/module-entitlements'
+import { moduleEntitlementForApiEntity } from '@/lib/module-entitlements/routes'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -24,6 +26,7 @@ export async function GET(
     const { entity: entityKey } = await params
     const entity = REPORT_ENTITY_MAP[entityKey]
     if (!entity) throw ApiError.notFound(`Unknown entity "${entityKey}"`)
+    await assertApiModuleEntitled(ctx, moduleEntitlementForApiEntity(entityKey))
     const requiredPermission = readPermissionForEntity(entity)
     if (!keyHasPermission(key.permissions, requiredPermission)) {
       throw ApiError.forbidden(
@@ -52,6 +55,7 @@ export async function POST(
     const { entity: entityKey } = await params
     const entity = REPORT_ENTITY_MAP[entityKey]
     if (!entity) throw ApiError.notFound(`Unknown entity "${entityKey}"`)
+    await assertApiModuleEntitled(ctx, moduleEntitlementForApiEntity(entityKey))
     if (!isWritable(entityKey)) {
       throw ApiError.methodNotAllowed(`"${entityKey}" is read-only — POST is not supported.`)
     }

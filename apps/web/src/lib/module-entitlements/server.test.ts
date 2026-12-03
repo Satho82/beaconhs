@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isEntitlementEffective } from './policy'
+import { isEntitlementEffective, resolveEffectiveModuleKeys } from './policy'
 
 const NOW = new Date('2026-09-11T12:00:00.000Z')
 
@@ -30,5 +30,23 @@ describe('temporal module entitlement policy', () => {
         NOW,
       ),
     ).toBe(false)
+  })
+
+  it('keeps core modules enabled by default but honours a current disabled override', () => {
+    expect(resolveEffectiveModuleKeys([], NOW)).toContain('platform.dashboard')
+    expect(resolveEffectiveModuleKeys([], NOW)).not.toContain('hospitality.properties')
+    expect(
+      resolveEffectiveModuleKeys(
+        [
+          {
+            moduleKey: 'platform.dashboard',
+            state: 'disabled',
+            effectiveFrom: null,
+            effectiveUntil: null,
+          },
+        ],
+        NOW,
+      ),
+    ).not.toContain('platform.dashboard')
   })
 })

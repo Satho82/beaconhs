@@ -452,6 +452,10 @@ async function resolveImpersonation(
 export async function requireRequestContext(): Promise<RequestContext> {
   const ctx = await getRequestContext()
   if (!ctx) redirect((await getSessionUser()) ? '/auth/continue' : '/login')
+  const { assertTenantModuleEntitled } = await import('@/lib/module-entitlements/server')
+  const { moduleEntitlementForPath } = await import('@/lib/module-entitlements/routes')
+  const moduleKey = moduleEntitlementForPath((await headers()).get('x-uvanoo-pathname') ?? '')
+  if (moduleKey) await assertTenantModuleEntitled(ctx, moduleKey)
   return ctx
 }
 

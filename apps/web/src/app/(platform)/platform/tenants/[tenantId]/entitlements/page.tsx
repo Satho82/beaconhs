@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { Badge, Button, DetailHeader, Input, Label, Select } from '@beaconhs/ui'
 import { PageContainer } from '@/components/page-layout'
 import { requirePlatformOperator } from '@/lib/auth'
-import { isEntitlementEffective } from '@/lib/module-entitlements/policy'
+import { resolveEffectiveModuleKeys } from '@/lib/module-entitlements/policy'
 import { MODULE_CATALOGUE } from '@/lib/module-entitlements/catalogue'
 import { listTenantModuleEntitlements } from '@/lib/module-entitlements/platform'
 import { saveTenantModuleEntitlementAction } from './_actions'
@@ -30,9 +30,8 @@ export default async function TenantEntitlementsPage({
   const { tenant, rows } = await listTenantModuleEntitlements(operator, tenantId)
   const rowsByKey = new Map(rows.map((row) => [row.moduleKey, row]))
 
-  const now = new Date()
-  const diary = rowsByKey.get('hospitality.diary')
-  const diaryEffective = Boolean(diary && isEntitlementEffective(diary, now))
+  const enabledModules = resolveEffectiveModuleKeys(rows, new Date())
+  const diaryEffective = enabledModules.has('hospitality.diary')
 
   return (
     <PageContainer>
@@ -52,7 +51,7 @@ export default async function TenantEntitlementsPage({
           {MODULE_CATALOGUE.map((module) => {
             const row = rowsByKey.get(module.key)
             const effective =
-              Boolean(row && isEntitlementEffective(row, now)) &&
+              enabledModules.has(module.key) &&
               (module.key !== 'hospitality.manager-signoff' || diaryEffective)
             return (
               <form
@@ -74,7 +73,7 @@ export default async function TenantEntitlementsPage({
                     </Badge>
                     <Badge variant="secondary">
                       {translateHospitality('m_118680b8fbbff6', {
-                        value0: tBoard(row?.state ?? 'disabled'),
+                        value0: tBoard(row?.state ?? 'Not configured'),
                       })}
                     </Badge>
                   </div>
@@ -100,7 +99,10 @@ export default async function TenantEntitlementsPage({
                 </div>
                 <Label>
                   {translateHospitality('m_18f842f77b3c8b')}
-                  <Select name="state" defaultValue={row?.state ?? 'disabled'}>
+                  <Select
+                    name="state"
+                    defaultValue={row?.state ?? (effective ? 'enabled' : 'disabled')}
+                  >
                     <option value="enabled">Enabled</option>
                     <option value="disabled">Disabled</option>
                   </Select>

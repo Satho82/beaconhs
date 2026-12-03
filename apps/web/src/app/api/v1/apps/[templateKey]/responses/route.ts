@@ -14,6 +14,7 @@ import {
 import { ApiError, errorResponse, noStore } from '@/lib/api/errors'
 import { keyHasPermission } from '@/lib/api/permissions'
 import { runIdempotentMutation } from '@/lib/api/idempotency'
+import { assertApiModuleEntitled } from '@/lib/api/module-entitlements'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -24,6 +25,7 @@ export async function GET(
 ): Promise<NextResponse> {
   try {
     const { ctx, key } = await authenticateApiKey(req)
+    await assertApiModuleEntitled(ctx, 'platform.builder')
     if (!keyHasPermission(key.permissions, BUILDER_APP_READ_PERMISSION)) {
       throw ApiError.forbidden(
         `This key cannot read Builder app responses — grant permission ${BUILDER_APP_READ_PERMISSION}.`,
@@ -48,6 +50,7 @@ export async function POST(
   try {
     const auth = await authenticateApiKey(req)
     const { ctx, key } = auth
+    await assertApiModuleEntitled(ctx, 'platform.builder')
     if (!keyHasPermission(key.permissions, BUILDER_APP_CREATE_PERMISSION)) {
       throw ApiError.forbidden(
         `This key cannot submit Builder app responses — grant permission ${BUILDER_APP_CREATE_PERMISSION}.`,

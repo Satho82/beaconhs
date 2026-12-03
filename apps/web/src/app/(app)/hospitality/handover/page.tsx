@@ -16,6 +16,7 @@ import { SearchInput } from '@/components/search-input'
 import { TableToolbar } from '@/components/table-toolbar'
 import { PhotoUploaderSection } from '@/components/photo-uploader-section'
 import { requireRequestContext } from '@/lib/auth'
+import { assertTenantModuleEntitled } from '@/lib/module-entitlements/server'
 import { createRoomMaintenanceIssue } from '@/lib/hospitality/maintenance'
 import { getGeneratedValueTranslations } from '@/i18n/generated.server'
 import { parseListParams } from '@/lib/list-params'
@@ -37,6 +38,12 @@ import {
 } from '@/lib/hospitality/handover'
 import { can } from '@beaconhs/tenant'
 
+async function requireHandoverContext() {
+  const ctx = await requireRequestContext()
+  await assertTenantModuleEntitled(ctx, 'core.handover')
+  return ctx
+}
+
 const BASE = '/hospitality/handover'
 const shifts: HandoverShift[] = ['am', 'pm', 'night', 'custom']
 const priorities: HandoverPriority[] = ['routine', 'important', 'urgent']
@@ -55,7 +62,7 @@ function optionalNumber(form: FormData, key: string) {
 
 async function createEntry(form: FormData) {
   'use server'
-  const ctx = await requireRequestContext()
+  const ctx = await requireHandoverContext()
   const shift = text(form, 'shift') as HandoverShift
   const priority = text(form, 'priority') as HandoverPriority
   if (!shifts.includes(shift) || !priorities.includes(priority))
@@ -108,13 +115,13 @@ async function createEntry(form: FormData) {
 
 async function acknowledge(id: string) {
   'use server'
-  await acknowledgeHandover(await requireRequestContext(), id)
+  await acknowledgeHandover(await requireHandoverContext(), id)
   revalidatePath(BASE)
 }
 
 async function addComment(id: string, form: FormData) {
   'use server'
-  await commentOnHandover(await requireRequestContext(), id, text(form, 'body'))
+  await commentOnHandover(await requireHandoverContext(), id, text(form, 'body'))
   revalidatePath(BASE)
 }
 
@@ -124,7 +131,7 @@ async function setFollowUp(id: string, form: FormData) {
   if (!['open', 'in_progress', 'completed'].includes(status))
     throw new Error('Invalid follow-up status.')
   await updateHandoverFollowUp(
-    await requireRequestContext(),
+    await requireHandoverContext(),
     id,
     status as 'open' | 'in_progress' | 'completed',
   )
@@ -133,13 +140,13 @@ async function setFollowUp(id: string, form: FormData) {
 
 async function carryForward(id: string) {
   'use server'
-  await carryForwardHandover(await requireRequestContext(), id)
+  await carryForwardHandover(await requireHandoverContext(), id)
   revalidatePath(BASE)
 }
 
 async function attachPhotos(id: string, attachmentIds: string[]) {
   'use server'
-  await attachHandoverPhotos(await requireRequestContext(), id, attachmentIds)
+  await attachHandoverPhotos(await requireHandoverContext(), id, attachmentIds)
   revalidatePath(BASE)
 }
 
@@ -149,7 +156,7 @@ export default async function HandoverPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
   const t = await getGeneratedValueTranslations()
-  const ctx = await requireRequestContext()
+  const ctx = await requireHandoverContext()
   const propertyContext = await resolveHospitalityPropertyContext(ctx)
   const search = await searchParams
   const isHistory = search.view === 'history'
@@ -205,7 +212,7 @@ export default async function HandoverPage({
         <section className="mt-5 rounded-2xl border border-teal-100 bg-gradient-to-br from-teal-50 via-white to-white p-5">
           <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
             <div>
-              <p className="text-xs font-semibold tracking-[0.16em] text-teal-700 uppercase">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">
                 {t('Hotel operations')} · {t('Shift control')}
               </p>
               <h2 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">
@@ -218,7 +225,7 @@ export default async function HandoverPage({
               </p>
             </div>
             <div className="rounded-xl border border-teal-100 bg-white px-4 py-3 text-sm shadow-sm">
-              <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
                 {t('Latest shift')}
               </p>
               <p className="mt-1 font-semibold text-slate-900">
@@ -495,7 +502,7 @@ export default async function HandoverPage({
                           {handover.priority}
                         </span>
                       </div>
-                      <p className="text-sm whitespace-pre-wrap">{handover.note}</p>
+                      <p className="whitespace-pre-wrap text-sm">{handover.note}</p>
                       {roomCode || handover.location ? (
                         <div className="text-muted-foreground text-sm">
                           {[roomCode ? `Room ${roomCode}` : null, handover.location]

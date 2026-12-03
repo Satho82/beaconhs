@@ -19,6 +19,8 @@ import {
   patchPermissionForEntity,
 } from '@/lib/api/write'
 import { runIdempotentMutation } from '@/lib/api/idempotency'
+import { assertApiModuleEntitled } from '@/lib/api/module-entitlements'
+import { moduleEntitlementForApiEntity } from '@/lib/module-entitlements/routes'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -36,6 +38,7 @@ export async function GET(
     if (!entity || !isRecordable(entityKey)) {
       throw ApiError.notFound(`No record endpoint for "${entityKey}"`)
     }
+    await assertApiModuleEntitled(ctx, moduleEntitlementForApiEntity(entityKey))
     const requiredPermission = readPermissionForEntity(entity)
     if (!keyHasPermission(key.permissions, requiredPermission)) {
       throw ApiError.forbidden(
@@ -68,6 +71,7 @@ export async function PATCH(
     if (!entity || !isRecordable(entityKey)) {
       throw ApiError.notFound(`No record endpoint for "${entityKey}"`)
     }
+    await assertApiModuleEntitled(ctx, moduleEntitlementForApiEntity(entityKey))
     if (!isPatchable(entityKey)) {
       throw ApiError.methodNotAllowed(`"${entityKey}" does not support PATCH updates.`)
     }
@@ -113,6 +117,7 @@ export async function DELETE(
     if (!entity || !isRecordable(entityKey)) {
       throw ApiError.notFound(`No record endpoint for "${entityKey}"`)
     }
+    await assertApiModuleEntitled(ctx, moduleEntitlementForApiEntity(entityKey))
     if (!isDeletable(entityKey)) {
       throw ApiError.methodNotAllowed(`"${entityKey}" does not support DELETE.`)
     }

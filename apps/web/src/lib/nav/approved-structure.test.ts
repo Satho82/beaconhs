@@ -9,6 +9,38 @@ const source = (href: string): SidebarNavGroup[] => [{ label: 'Existing', items:
 const flatten = (groups: SidebarNavGroup[]) =>
   groups.flatMap((g) => g.items.flatMap((i) => [i, ...(i.children ?? [])]))
 describe('approved navigation boundaries', () => {
+  it('shows exactly the four approved People entries without resurrecting saved settings', () => {
+    const groups = [
+      {
+        label: 'Existing',
+        items: ['/people', '/admin', '/people/manage', '/people/groups', '/people/skills'].map(
+          item,
+        ),
+      },
+    ]
+    const result = approvedNavigation(groups, () => true, new Set())
+    const children = result
+      .flatMap((group) => group.items)
+      .find((entry) => entry.label === 'People')?.children
+    expect(children?.map((entry) => entry.label)).toEqual([
+      'Staff Directory',
+      'Contractors',
+      'Organisational Chart',
+      'User Accounts',
+    ])
+    expect(findActiveNavHref('/people?kind=contractor', result)).toBe('/people?kind=contractor')
+    expect(findActiveNavHref('/people/accounts?tab=Properties', result)).toBe('/people/accounts')
+    expect(children?.find((entry) => entry.label === 'User Accounts')?.href).toBe(
+      '/people/accounts',
+    )
+    const restricted = approvedNavigation(groups, () => false, new Set())
+    expect(
+      restricted
+        .flatMap((group) => group.items)
+        .find((entry) => entry.label === 'People')
+        ?.children?.map((entry) => entry.label),
+    ).toEqual(['Staff Directory', 'Contractors'])
+  })
   it('retains all 17 groups plus Approvals in the documented order', () => {
     expect(APPROVED_APPLICATION_GROUPS).toHaveLength(18)
     expect(APPROVED_APPLICATION_GROUPS).toContain('Approvals')

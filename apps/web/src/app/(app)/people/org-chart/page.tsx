@@ -1,35 +1,26 @@
-import { GeneratedText, GeneratedValue } from '@/i18n/generated'
-import { getGeneratedTranslations } from '@/i18n/generated.server'
-// Org chart — renders the reports-to hierarchy as an indented vertical tree.
-//
-// Each manager_person_id link becomes a parent → child edge. Top-level nodes
-// (no manager) are roots. We accept ?root=<personId> to show only that
-// person's subtree.
-//
-// Implementation notes:
-//   • We fetch everyone in one query, then build the tree in-memory. Cheap
-//     even for tenants with thousands of people because we only carry a
-//     handful of fields per row.
-//   • A simple visited-set cycle guard prevents infinite recursion if the
-//     data is ever inconsistent (e.g. A reports to B reports to A). The
-//     person-edit form only blocks self-reference; longer cycles are not
-//     prevented at write time.
-//   • Collapse/expand is pure HTML <details> — no JS, no client component.
-
 import Link from 'next/link'
-import { and, eq, isNull, asc } from 'drizzle-orm'
-import { Users } from 'lucide-react'
-import { Badge, Button, EmptyState, PageHeader } from '@beaconhs/ui'
-import { people, personTitleAssignments, personTitles } from '@beaconhs/db/schema'
+import { and, eq, isNull, asc, sql, ilike, or } from 'drizzle-orm'
+import { Badge, Button, PageHeader } from '@beaconhs/ui'
+import {
+  people,
+  departments,
+  orgUnits,
+  peopleAssignments,
+  hospitalityProperties,
+} from '@beaconhs/db/schema'
+import { primaryPersonTitleName } from '@beaconhs/db'
 import { requireModuleManage } from '@/lib/module-admin/guard'
 import { ListPageLayout } from '@/components/page-layout'
+import { SearchInput } from '@/components/search-input'
+import { Pagination } from '@/components/pagination'
+import { FilterChips } from '@/components/filter-bar'
+import { parseListParams, pickString, isUuid } from '@/lib/list-params'
 import { PeopleSubNav } from '../_components/people-sub-nav'
-import { TreeNode, type OrgNode } from './_tree-node'
+import { workforceFilters } from '../_lib/directory-filters'
+import { TreeNode } from './_tree-node'
+import { buildOrgForest, organisationPath } from './_forest'
 
-export async function generateMetadata() {
-  const tGenerated = await getGeneratedTranslations()
-  return { title: tGenerated('m_08c30fd0a5d347') }
-}
+export const metadata = { title: 'Organisational chart' }
 export const dynamic = 'force-dynamic'
 
 export default async function OrgChartPage({
@@ -37,143 +28,150 @@ export default async function OrgChartPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  const tGenerated = await getGeneratedTranslations()
   const sp = await searchParams
-  const rootParam = typeof sp.root === 'string' ? sp.root : null
-
+  const params = parseListParams(sp, {
+    perPage: 25,
+    sort: 'name',
+    dir: 'asc',
+    allowedSorts: ['name'],
+  })
   const ctx = await requireModuleManage('people')
-  const rows = await ctx.db((tx) =>
-    tx
+  const rootParam = pickString(sp.root)
+  const department = pickString(sp.department)
+  const { rows, assignments, units, properties, depts } = await ctx.db(async (tx) => {
+    const rows = await tx
       .select({
         id: people.id,
         firstName: people.firstName,
         lastName: people.lastName,
-        jobTitle: personTitles.name,
+        jobTitle: primaryPersonTitleName(people.id, people.tenantId),
         managerPersonId: people.managerPersonId,
+        department: departments.name,
       })
       .from(people)
-      .leftJoin(
-        personTitleAssignments,
+      .leftJoin(departments, eq(departments.id, people.departmentId))
+      .where(
         and(
-          eq(personTitleAssignments.personId, people.id),
-          eq(personTitleAssignments.isPrimary, true),
+          eq(people.tenantId, ctx.tenantId),
+          isNull(people.deletedAt),
+          eq(people.status, 'active'),
+          ...workforceFilters(sp),
+          department
+            ? isUuid(department)
+              ? eq(people.departmentId, department)
+              : sql`false`
+            : undefined,
+          params.q
+            ? or(ilike(people.firstName, `%${params.q}%`), ilike(people.lastName, `%${params.q}%`))
+            : undefined,
         ),
       )
-      .leftJoin(
-        personTitles,
-        and(eq(personTitles.id, personTitleAssignments.titleId), isNull(personTitles.deletedAt)),
+      .orderBy(asc(people.lastName), asc(people.firstName), asc(people.id))
+    const assignments = await tx
+      .select({ personId: peopleAssignments.personId, orgUnitId: peopleAssignments.orgUnitId })
+      .from(peopleAssignments)
+      .where(
+        and(
+          eq(peopleAssignments.tenantId, ctx.tenantId),
+          sql`${peopleAssignments.validFrom} <= current_date`,
+          sql`(${peopleAssignments.validTo} is null or ${peopleAssignments.validTo} >= current_date)`,
+        ),
       )
-      .where(and(isNull(people.deletedAt), eq(people.status, 'active')))
-      .orderBy(asc(people.lastName), asc(people.firstName)),
+    const units = await tx
+      .select({ id: orgUnits.id, name: orgUnits.name, parentId: orgUnits.parentId })
+      .from(orgUnits)
+      .where(and(eq(orgUnits.tenantId, ctx.tenantId), isNull(orgUnits.deletedAt)))
+    const properties = await tx
+      .select({ id: hospitalityProperties.id, name: hospitalityProperties.name })
+      .from(hospitalityProperties)
+      .where(
+        and(
+          eq(hospitalityProperties.tenantId, ctx.tenantId),
+          isNull(hospitalityProperties.deletedAt),
+        ),
+      )
+      .orderBy(asc(hospitalityProperties.name))
+    const depts = await tx
+      .select({ id: departments.id, name: departments.name })
+      .from(departments)
+      .where(eq(departments.tenantId, ctx.tenantId))
+      .orderBy(asc(departments.name))
+    return { rows, assignments, units, properties, depts }
+  })
+  const unitsById = new Map(units.map((unit) => [unit.id, unit]))
+  const locations = new Map<string, Set<string>>()
+  for (const assignment of assignments) {
+    const path = organisationPath(assignment.orgUnitId, unitsById)
+    if (!path) continue
+    const names = locations.get(assignment.personId) ?? new Set<string>()
+    names.add(path)
+    locations.set(assignment.personId, names)
+  }
+  const roots = buildOrgForest(
+    rows.map((row) => ({ ...row, locations: [...(locations.get(row.id) ?? [])] })),
+    rootParam,
   )
-
-  // Build the tree.
-  const byId = new Map<string, OrgNode>()
-  for (const r of rows) {
-    byId.set(r.id, { ...r, reports: [] })
-  }
-  for (const node of byId.values()) {
-    if (node.managerPersonId) {
-      const parent = byId.get(node.managerPersonId)
-      if (parent) parent.reports.push(node)
-    }
-  }
-
-  // Determine roots.
-  let roots: OrgNode[]
-  if (rootParam && byId.has(rootParam)) {
-    roots = [byId.get(rootParam)!]
-  } else {
-    roots = Array.from(byId.values()).filter(
-      (n) => !n.managerPersonId || !byId.has(n.managerPersonId),
-    )
-    // People in a manager cycle (A reports to B, B reports to A) all have a
-    // manager that exists, so none qualifies as a root and the whole cycle —
-    // plus everyone under it — would silently vanish from the chart. Promote
-    // one representative per unreachable cluster to a flagged top-level node.
-    const reachable = new Set<string>()
-    const visit = (n: OrgNode): void => {
-      if (reachable.has(n.id)) return
-      reachable.add(n.id)
-      for (const r of n.reports) visit(r)
-    }
-    for (const r of roots) visit(r)
-    for (const n of byId.values()) {
-      if (!reachable.has(n.id)) {
-        n.inCycle = true
-        roots.push(n)
-        visit(n)
-      }
-    }
-  }
-
-  const totalPeople = rows.length
-  const orphanCount = rows.filter((r) => r.managerPersonId === null).length
-
+  const pageRoots = roots.slice((params.page - 1) * params.perPage, params.page * params.perPage)
   return (
     <ListPageLayout
       header={
         <>
           <PeopleSubNav active="org-chart" />
           <PageHeader
-            title={tGenerated('m_08c30fd0a5d347')}
-            description={tGenerated('m_110bf330fbe0c9')}
+            title="Organisational chart"
+            description="Reporting lines, departments and current organisation / property assignments."
             actions={
-              rootParam ? (
-                <Link href="/people/org-chart">
-                  <Button variant="outline">
-                    <GeneratedText id="m_15be5317649161" />
-                  </Button>
-                </Link>
-              ) : null
+              <Link href="/people">
+                <Button variant="outline">People directory</Button>
+              </Link>
             }
           />
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-            <Badge variant="secondary">
-              <GeneratedValue value={totalPeople} /> <GeneratedText id="m_01376047f0528f" />
-            </Badge>
-            <Badge variant="secondary">
-              <GeneratedValue value={orphanCount} /> <GeneratedText id="m_1de83fcd001b92" />
-            </Badge>
-            <GeneratedValue
-              value={
-                rootParam ? (
-                  <Badge variant="warning">
-                    <GeneratedText id="m_045421d4990842" />
-                  </Badge>
-                ) : null
-              }
+          <div className="flex flex-wrap gap-3">
+            <SearchInput placeholder="Search people…" />
+            <FilterChips
+              basePath="/people/org-chart"
+              currentParams={sp}
+              paramKey="property"
+              label="Property"
+              options={properties.map((p) => ({ value: p.id, label: p.name }))}
             />
+            <FilterChips
+              basePath="/people/org-chart"
+              currentParams={sp}
+              paramKey="department"
+              label="Department"
+              options={depts.map((d) => ({ value: d.id, label: d.name }))}
+            />
+            <Badge variant="secondary">{rows.length} visible people</Badge>
           </div>
+          <p className="text-sm text-slate-500">
+            Reporting lines use the saved manager relationship. Filters may place a person at the
+            top when their manager is outside this view. Property access follows your current role
+            scope.
+          </p>
+          {rootParam && <Link href="/people/org-chart">Show full chart</Link>}
         </>
       }
     >
-      <GeneratedValue
-        value={
-          roots.length === 0 ? (
-            <EmptyState
-              icon={<Users size={32} />}
-              title={tGenerated('m_01db31d71ab48c')}
-              description={tGenerated('m_010a376d453e3c')}
-              action={
-                <Link href="/people/new">
-                  <Button>
-                    <GeneratedText id="m_01e3826a48269c" />
-                  </Button>
-                </Link>
-              }
-            />
-          ) : (
-            <div className="space-y-2">
-              <GeneratedValue
-                value={roots.map((r) => (
-                  <TreeNode key={r.id} node={r} depth={0} />
-                ))}
-              />
-            </div>
-          )
-        }
+      {pageRoots.length ? (
+        <div className="space-y-2">
+          {pageRoots.map((root) => (
+            <TreeNode key={root.id} node={root} depth={0} />
+          ))}
+        </div>
+      ) : (
+        <p>No matching people in this view.</p>
+      )}
+      <Pagination
+        basePath="/people/org-chart"
+        currentParams={sp}
+        page={params.page}
+        perPage={params.perPage}
+        total={roots.length}
       />
+      <p className="text-xs text-slate-500">
+        Pagination counts top-level reporting groups; each group includes its visible reports.
+      </p>
     </ListPageLayout>
   )
 }

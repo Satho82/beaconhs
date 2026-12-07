@@ -32,6 +32,9 @@ import {
 } from '@/lib/job-title-compliance'
 import { revalidatePath } from 'next/cache'
 import { PageContainer } from '@/components/page-layout'
+import { parseWorkforceDetails } from '../_lib/workforce-input'
+import { EmploymentFields } from '../_components/employment-fields'
+import { actionPropertyScope } from '@beaconhs/tenant'
 
 export async function generateMetadata() {
   const tGenerated = await getGeneratedTranslations()
@@ -42,6 +45,10 @@ async function createPerson(formData: FormData) {
   'use server'
   const ctx = await requireRequestContext()
   assertCanManageModule(ctx, 'people')
+  if (actionPropertyScope(ctx).mode === 'property')
+    throw new Error(
+      'Ask a tenant-wide People manager to create and assign this person. Your property scope cannot create an unassigned person.',
+    )
   const firstName = String(formData.get('firstName') ?? '').trim()
   const lastName = String(formData.get('lastName') ?? '').trim()
   const employeeNo = String(formData.get('employeeNo') ?? '').trim() || null
@@ -52,6 +59,7 @@ async function createPerson(formData: FormData) {
   const tradeId = String(formData.get('tradeId') ?? '').trim() || null
   const crewId = String(formData.get('crewId') ?? '').trim() || null
   const primaryTitleId = String(formData.get('primaryTitleId') ?? '').trim() || null
+  const workforceDetails = parseWorkforceDetails(formData)
 
   if (!firstName || !lastName) throw new Error('First and last name are required')
 
@@ -81,6 +89,7 @@ async function createPerson(formData: FormData) {
         departmentId,
         tradeId,
         crewId,
+        metadata: workforceDetails,
         titleIds: primaryTitleId ? [primaryTitleId] : [],
       })
       .returning()
@@ -110,6 +119,7 @@ async function createPerson(formData: FormData) {
         tradeId,
         crewId,
         primaryTitleId,
+        ...workforceDetails,
       },
     })
     return created
@@ -124,6 +134,7 @@ async function createPerson(formData: FormData) {
 export default async function NewPersonPage() {
   const tGenerated = await getGeneratedTranslations()
   const ctx = await requireModuleManage('people')
+  const canCreate = actionPropertyScope(ctx).mode !== 'property'
   const [depts, allTrades, allCrews, allTitles] = await ctx.db(async (tx) => {
     const d = await tx.select().from(departments).orderBy(asc(departments.name))
     const t = await tx.select().from(trades).orderBy(asc(trades.name))
@@ -146,6 +157,16 @@ export default async function NewPersonPage() {
         <Card>
           <CardContent className="pt-6">
             <form action={createPerson} className="space-y-4">
+              {!canCreate && (
+                <Alert>
+                  <AlertTitle>Tenant-wide manager required</AlertTitle>
+                  <AlertDescription>
+                    Your property scope cannot create an unassigned person. Ask a tenant-wide People
+                    manager to create the person and assign the property.
+                  </AlertDescription>
+                </Alert>
+              )}
+              <EmploymentFields />
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field label={tGenerated('m_07cc2555a1b765')} required>
                   <Input name="firstName" required autoComplete="given-name" />
@@ -215,7 +236,7 @@ export default async function NewPersonPage() {
                 </AlertDescription>
               </Alert>
               <div className="flex items-center justify-end gap-2">
-                <Button type="submit">
+                <Button type="submit" disabled={!canCreate}>
                   <GeneratedText id="m_1b83752940084d" />
                 </Button>
               </div>

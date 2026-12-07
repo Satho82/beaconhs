@@ -368,37 +368,28 @@ const APPROVED_DESTINATIONS: readonly ApprovedDestination[] = [
   {
     id: 'A094',
     group: 'People',
-    label: 'Teams',
-    href: '/people/groups',
+    label: 'Contractors',
+    href: '/people?kind=contractor',
     source: '/people',
-    permission: 'admin.org.manage',
+    permission: null,
     entitlement: null,
   },
   {
     id: 'A096',
     group: 'People',
-    label: 'Roles',
-    href: '/admin/roles',
-    source: '/admin',
-    permission: 'admin.roles.manage',
+    label: 'Organisational Chart',
+    href: '/people/org-chart',
+    source: '/people',
+    permission: 'admin.org.manage',
     entitlement: null,
   },
   {
     id: 'A100',
     group: 'People',
-    label: 'Access Management',
-    href: '/admin/users',
-    source: '/admin',
-    permission: 'admin.users.manage',
-    entitlement: null,
-  },
-  {
-    id: 'A101',
-    group: 'People',
-    label: 'Settings',
-    href: '/people/manage',
+    label: 'User Accounts',
+    href: '/people/accounts',
     source: '/people',
-    permission: 'admin.org.manage',
+    permission: 'admin.users.manage',
     entitlement: null,
   },
   {
@@ -802,6 +793,9 @@ export function approvedNavigation(
     // as custom links after the built-in registry entry has been removed.
     if (isRetiredHazidHref(item.href)) continue
     if (represented.has(item.href)) continue
+    // People configuration routes remain available from the internal hub,
+    // including when a tenant saved them in its older sidebar preferences.
+    if (item.href.split(/[?#]/, 1)[0]?.startsWith('/people/')) continue
     childrenByGroup.get(destinationParent(item))!.push({ ...item })
     represented.add(item.href)
   }

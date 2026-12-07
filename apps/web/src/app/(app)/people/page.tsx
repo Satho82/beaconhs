@@ -2,24 +2,30 @@ import { getGeneratedValueTranslations, getGeneratedTranslations } from '@/i18n/
 
 import { GeneratedText, GeneratedValue } from '@/i18n/generated'
 import Link from 'next/link'
-import { Users } from 'lucide-react'
-import { and, asc, count, desc, eq, ilike, isNull, or, type SQL } from 'drizzle-orm'
+import { Users, Download, Plus, Settings } from 'lucide-react'
+import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { Button, EmptyState, PageHeader } from '@beaconhs/ui'
 import { primaryPersonTitleName } from '@beaconhs/db'
-import { departments, people, trades } from '@beaconhs/db/schema'
+import {
+  departments,
+  people,
+  trades,
+  hospitalityProperties,
+  peopleAssignments,
+  orgUnits,
+} from '@beaconhs/db/schema'
 import { can } from '@beaconhs/tenant'
 import { requireRequestContext } from '@/lib/auth'
 import { canManageModule } from '@/lib/module-admin/guard'
 import { DownloadLink } from '@/components/download-link'
-import { buildExportHref, mergeHref, parseListParams, pickString } from '@/lib/list-params'
+import { buildExportHref, parseListParams, pickString } from '@/lib/list-params'
 import { SearchInput } from '@/components/search-input'
-import { FilterChips } from '@/components/filter-bar'
 import { Pagination } from '@/components/pagination'
 import { ListPageLayout } from '@/components/page-layout'
-import { TableToolbar } from '@/components/table-toolbar'
-import { PeopleSubNav } from './_components/people-sub-nav'
+import { DirectoryFilters } from './_components/directory-filters'
 import { listPersonDepartmentsForBulk, listPersonGroupsForBulk } from './_actions/bulk'
 import { PeopleRecordsTable, type PeopleTableRow } from './_records-table'
+import { workforceFilters } from './_lib/directory-filters'
 
 export async function generateMetadata() {
   const tGenerated = await getGeneratedTranslations()
@@ -55,26 +61,38 @@ export default async function PeoplePage({
     : 'active'
   const departmentFilter = pickString(sp.department) ?? null
   const filteredView = Boolean(
-    params.q || departmentFilter || statusFilter !== 'active' || params.page > 1,
+    params.q ||
+    departmentFilter ||
+    sp.property ||
+    sp.kind ||
+    sp.company ||
+    sp.service ||
+    sp.role ||
+    statusFilter !== 'active' ||
+    params.page > 1,
   )
   const ctx = await requireRequestContext()
   const canManage = canManageModule(ctx, 'people')
+  const canManageTraining = canManageModule(ctx, 'training')
   const canExport = can(ctx, 'admin.data.export') && can(ctx, 'admin.users.manage')
 
-  const { rows, total, statusCounts, allCount } = await ctx.db(async (tx) => {
+  const { rows, total } = await ctx.db(async (tx) => {
     const primaryTitleName = primaryPersonTitleName(people.id, people.tenantId)
-    const baseFilters: SQL<unknown>[] = [isNull(people.deletedAt)]
+    const baseFilters: SQL<unknown>[] = [isNull(people.deletedAt), ...workforceFilters(sp)]
     if (params.q) {
       const term = `%${params.q}%`
       const cond = or(
         ilike(people.firstName, term),
         ilike(people.lastName, term),
+        ilike(people.email, term),
+        sql`concat_ws(' ', ${people.firstName}, ${people.lastName}) ilike ${term}`,
         ilike(people.employeeNo, term),
         ilike(primaryTitleName, term),
+        sql`${people.metadata}->>'company' ilike ${term}`,
+        sql`${people.metadata}->>'serviceCategory' ilike ${term}`,
       )
       if (cond) baseFilters.push(cond)
     }
-    if (departmentFilter) baseFilters.push(eq(people.departmentId, departmentFilter))
     const filters = [...baseFilters]
     if (statusFilter !== 'all') {
       filters.push(eq(people.status, statusFilter))
@@ -135,10 +153,62 @@ export default async function PeoplePage({
     listPersonGroupsForBulk(),
     listPersonDepartmentsForBulk(),
   ])
-  const activeDepartmentName = departmentFilter
-    ? (departmentOptions.find((d) => d.id === departmentFilter)?.name ?? 'Unknown')
-    : null
+  const propertyOptions = await ctx.db((tx) =>
+    tx
+      .select({ id: hospitalityProperties.id, name: hospitalityProperties.name })
+      .from(hospitalityProperties)
+      .where(
+        and(
+          eq(hospitalityProperties.tenantId, ctx.tenantId),
+          isNull(hospitalityProperties.deletedAt),
+        ),
+      )
+      .orderBy(asc(hospitalityProperties.name)),
+  )
 
+  const { assignmentRows, roleOptions, companyOptions } = await ctx.db(async (tx) => ({
+    assignmentRows: rows.length
+      ? await tx
+          .select({ personId: peopleAssignments.personId, property: hospitalityProperties.name })
+          .from(peopleAssignments)
+          .innerJoin(
+            orgUnits,
+            and(
+              eq(orgUnits.id, peopleAssignments.orgUnitId),
+              eq(orgUnits.tenantId, peopleAssignments.tenantId),
+            ),
+          )
+          .innerJoin(
+            hospitalityProperties,
+            and(
+              eq(hospitalityProperties.tenantId, orgUnits.tenantId),
+              sql`${hospitalityProperties.id}::text = ${orgUnits.metadata}->>'hospitalityPropertyId'`,
+            ),
+          )
+          .where(
+            and(
+              inArray(
+                peopleAssignments.personId,
+                rows.map(({ person }) => person.id),
+              ),
+              isNull(orgUnits.deletedAt),
+              isNull(hospitalityProperties.deletedAt),
+              sql`${peopleAssignments.validFrom} <= current_date and (${peopleAssignments.validTo} is null or ${peopleAssignments.validTo} >= current_date)`,
+            ),
+          )
+          .orderBy(asc(hospitalityProperties.name))
+      : [],
+    roleOptions: await tx
+      .selectDistinct({ name: primaryPersonTitleName(people.id, people.tenantId) })
+      .from(people)
+      .where(isNull(people.deletedAt)),
+    companyOptions: await tx
+      .selectDistinct({ name: sql<string>`${people.metadata}->>'company'` })
+      .from(people)
+      .where(
+        and(isNull(people.deletedAt), sql`${people.metadata}->>'employmentType' = 'contractor'`),
+      ),
+  }))
   const tableRows: PeopleTableRow[] = rows.map(
     ({ person, department, trade, primaryTitleName }) => ({
       id: person.id,
@@ -150,6 +220,16 @@ export default async function PeoplePage({
       tradeName: trade?.name ?? null,
       hireDate: person.hireDate,
       status: person.status,
+      email: person.email,
+      employmentType: person.metadata.employmentType === 'contractor' ? 'contractor' : 'employee',
+      properties: [
+        ...new Set(assignmentRows.filter((a) => a.personId === person.id).map((a) => a.property)),
+      ],
+      company: typeof person.metadata.company === 'string' ? person.metadata.company : null,
+      serviceCategory:
+        typeof person.metadata.serviceCategory === 'string'
+          ? person.metadata.serviceCategory
+          : null,
     }),
   )
 
@@ -158,8 +238,19 @@ export default async function PeoplePage({
       header={
         <>
           <PageHeader
-            title={tGenerated('m_1e9ca6c7397706')}
-            description={tGenerated('m_0670df2653c458')}
+            className="[&_h1]:text-xl [&_h1]:text-blue-950 dark:[&_h1]:text-blue-100"
+            title={
+              sp.kind === 'contractor'
+                ? 'Contractors'
+                : sp.kind === 'employee'
+                  ? 'Staff directory'
+                  : 'Staff Directory'
+            }
+            description={
+              sp.kind === 'contractor'
+                ? 'Manage external contractors and suppliers'
+                : 'All staff across your properties'
+            }
             actions={
               <div className="flex items-center gap-2">
                 <GeneratedValue
@@ -167,7 +258,7 @@ export default async function PeoplePage({
                     canExport ? (
                       <DownloadLink href={buildExportHref('/people/export.csv', sp)}>
                         <Button variant="outline">
-                          <GeneratedText id="m_14c6440eca1edc" />
+                          <Download size={14} /> Export
                         </Button>
                       </DownloadLink>
                     ) : null
@@ -177,8 +268,8 @@ export default async function PeoplePage({
                   value={
                     canManage ? (
                       <Link href="/people/new">
-                        <Button>
-                          <GeneratedText id="m_12634c941f2fb6" />
+                        <Button className="bg-[#f46d63] text-white hover:bg-[#e85d53]">
+                          <Plus size={14} /> Add Person
                         </Button>
                       </Link>
                     ) : null
@@ -187,42 +278,82 @@ export default async function PeoplePage({
               </div>
             }
           />
-          <PeopleSubNav active="directory" />
-          <TableToolbar>
-            <SearchInput placeholder={tGenerated('m_1561c55102f953')} />
-            <FilterChips
-              basePath="/people"
-              currentParams={{ ...sp, status: statusFilter }}
-              paramKey="status"
-              label={tGenerated('m_0b9da892d6faf0')}
-              options={[
-                { value: 'active', label: 'Active', count: statusCounts.active ?? 0 },
-                { value: 'inactive', label: 'Inactive', count: statusCounts.inactive ?? 0 },
-                {
-                  value: 'terminated',
-                  label: 'Terminated',
-                  count: statusCounts.terminated ?? 0,
-                },
-                { value: 'all', label: 'All', count: allCount },
-              ]}
-            />
-            <GeneratedValue
-              value={
-                activeDepartmentName ? (
-                  <Link
-                    href={mergeHref('/people', sp, { department: undefined, page: 1 }) as any}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 py-1 pr-2 pl-3 text-xs font-medium text-teal-800 hover:bg-teal-100 dark:bg-teal-950/50 dark:text-teal-300 dark:hover:bg-teal-900"
-                  >
-                    <GeneratedText id="m_1a405689014fdf" />{' '}
-                    <GeneratedValue value={activeDepartmentName} />
-                    <span aria-hidden className="text-teal-600 dark:text-teal-400">
-                      ✕
-                    </span>
-                  </Link>
-                ) : null
-              }
-            />
-          </TableToolbar>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <SearchInput placeholder="Search by name, email or employee #…" />
+            <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-300">
+              {canManageTraining && (
+                <Link href="/people/skills" className="hover:underline">
+                  Skills & competencies
+                </Link>
+              )}
+              {canManage && (
+                <Link
+                  href="/people/manage"
+                  className="inline-flex items-center gap-1 hover:underline"
+                >
+                  <Settings size={14} /> Internal configurations
+                </Link>
+              )}
+            </div>
+          </div>
+          <DirectoryFilters
+            currentParams={sp}
+            filters={[
+              {
+                key: 'property',
+                label: 'Property',
+                allLabel: 'All Properties / Portfolio',
+                options: propertyOptions.map((p) => ({ value: p.id, label: p.name })),
+              },
+              ...(sp.kind === 'contractor'
+                ? [
+                    {
+                      key: 'company',
+                      label: 'Contractor Company',
+                      allLabel: 'All Companies',
+                      options: companyOptions
+                        .filter((c) => c.name)
+                        .map((c) => ({ value: c.name, label: c.name })),
+                    },
+                  ]
+                : [
+                    {
+                      key: 'department',
+                      label: 'Department',
+                      allLabel: 'All Departments',
+                      options: departmentOptions.map((d) => ({ value: d.id, label: d.name })),
+                    },
+                    {
+                      key: 'role',
+                      label: 'Role',
+                      allLabel: 'All Roles',
+                      options: roleOptions
+                        .flatMap((r) => (r.name ? [{ value: r.name, label: r.name }] : []))
+                        .sort((a, b) => a.label.localeCompare(b.label)),
+                    },
+                  ]),
+              {
+                key: 'status',
+                label: 'Status',
+                allLabel: 'All Statuses',
+                defaultValue: 'active',
+                options: [
+                  { value: 'active', label: 'Active' },
+                  { value: 'inactive', label: 'Inactive' },
+                  { value: 'terminated', label: 'Terminated' },
+                ],
+              },
+              {
+                key: 'kind',
+                label: 'Type',
+                allLabel: 'All Types',
+                options: [
+                  { value: 'employee', label: 'Staff' },
+                  { value: 'contractor', label: 'Contractor' },
+                ],
+              },
+            ]}
+          />
         </>
       }
     >

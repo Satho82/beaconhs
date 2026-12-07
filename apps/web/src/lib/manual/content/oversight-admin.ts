@@ -24,8 +24,6 @@ export const OVERSIGHT_ADMIN_ARTICLES: ManualArticle[] = [
       'primary title',
       'held titles',
       'hire date',
-      'id badge',
-      'badge',
       'transcript qr',
       'custom fields',
     ],
@@ -37,14 +35,14 @@ People power almost everything else in the app. Training records, compliance, PP
 
 ## Where to find it
 
-Open [People](/people) from the sidebar.
+Open [People](/people) from the sidebar. Its four entries are **Staff Directory**, **Contractors**, **Organisational Chart**, and **User Accounts**, subject to your existing permissions. Open **Internal configurations** from the directory for Departments, Job Titles, Crews, Custom Fields, and the other existing People settings.
 
 ## Find a person
 
 1. Open [People](/people).
-2. Type a name, employee number, or job title in the **Search by name, employee #, or job title** box.
-3. Use the **Status** filter to switch between **Active**, **Inactive**, **Terminated**, or **All**. The list shows active people by default.
-4. Click a person to open their page. Tabs like **Overview**, **Compliance**, **Transcript**, and **PPE** show everything about them in one place.
+2. Search by name, employee number, job title, company, or service category.
+3. Filter by **Property**, **Department**, **Role** (primary job title), **Status**, or **Type**. Search also accepts email addresses. The list shows active people by default. Property labels show current assignments visible in your access scope. Staff and contractors have distinct type badges.
+4. Click a person to open their page. Tabs like **Overview**, **Compliance**, **Transcript**, and **PPE** show everything about them in one place. **Overview** shows Personal Information and Property assignments. Select **Edit** to open the existing personal-information fields, then **Done** to return to the summary. Expand **+ Assign Property** to use the existing assignment form.
 
 ## Add a person
 
@@ -92,22 +90,33 @@ The org chart shows who reports to whom. It is built from the manager set on eac
 2. Click a person to focus on their part of the tree.
 3. To change the chart, edit the person and change who they report to.
 
-## ID badges
+Use **Property** and **Department** to narrow the chart. Each person shows their current visible organisation assignments. A person assigned to several properties keeps all those assignments. **Manager outside this view** means the manager is not in the filtered results; it does not remove their saved reporting relationship. Pages contain top-level reporting groups with their visible reports.
 
-Every person can have a printed ID badge — a wallet-size card with their photo, name, and a QR code. Scanning the QR opens a public page with their live training record: what is valid, what is expiring, and what has expired. The page always shows current information while the workspace is active, so a printed badge never goes stale. If the workspace is suspended or archived, the live badge page stops showing company data. Individual certificate QR codes still verify the credential's lasting record.
+## Property assignments
 
-To print a badge:
+Open a person's **Properties** tab to search their visible assignments and filter the **Period** to current, past, or future. People managers can add a property site with a start date and optional end date, or update an existing end date. Both dates are inclusive. Overlapping assignments to the same site are rejected. Use **Activity** to review changes. Synced assignments must be updated in the source system. Creating an initially unassigned person requires a tenant-wide People manager; property-scoped managers cannot create that record under the existing visibility rules.
 
-1. Open the person's page.
-2. Flip the **ID badge preview** to check both saved sides.
-3. Click **ID badge** to open a print-ready PDF with the front and back of the card.
-4. If the design uses a direct-print provider, click its **Print with…** button to send the finished 300-DPI faces to the tenant-configured card printer. BeaconHS supports cardPresso, Zebra, Evolis, and HID FARGO and audits every accepted job.
+## Contractors
 
-To change how badges look:
+Select **Contractors** in the People directory. Search by company or service category, then filter by property, department, or status. Contractors use the same person profiles, property assignments, **Compliance**, and **Documents & files** tabs as staff. In **Overview**, authorised managers can save **Employment type**, **Company**, and **Service category**. A contractor must have a company name. Company names are descriptive associations, not a separate company register.
 
-1. Open [ID badge design](/people/badges/design) from **Manage people**.
-2. Move, restyle, or add elements on the front and back. Click **Save badge design**.
-3. New prints use the new design right away.
+## Skills and competencies
+
+Training managers can open **Skills & competencies** from People or a person's **Skills** tab. **Skills catalogue** opens the existing Training catalogue. Expand **Assign skill to person**, choose the person and skill, and enter the granted date and optional expiry. Open **Evidence & certificates** to use the existing Training uploads and certificate outputs.
+
+Expand **Record manager assessment** to record **Awareness**, **Supervised**, **Competent**, or **Expert** with an assessment date. **Verify and record assessment** records the manager's identity and assessment snapshot in **Audit history**. These are historical assessments, not permanent verification of later edits. Level and date reuse Training's additional fields. Self-service staff can still read their existing Skills tab; this management page requires Training management permission.
+
+Choose **Service Category** from the dropdown when creating or editing a contractor. For a category not listed, select **Custom** and enter **Custom Service Category**. A custom value cannot be blank and is limited to 120 characters. Existing custom categories remain available when editing.
+
+## User Accounts
+
+Open **People → User Accounts** to stay in People. Search or filter the directory on the left, then select a user to see **Overview**, **Roles & Permissions**, **Properties**, and **Activity** on the right. On smaller screens the detail panel appears below the directory.
+
+The directory uses the existing accounts and tenant memberships. Property-limited administrators see only accounts linked to people with a current visible property assignment. Accounts without that link are not shown to property-limited administrators. **Properties** shows access granted by the account’s roles, not employment assignments.
+
+**Manage Permissions** opens the existing administration workflow for authorised tenant-wide administrators; it does not grant new access. It is unavailable for property-limited administrators. Account-wide **Activity** also requires tenant-wide access because audit summaries may include other properties.
+
+Badge printing and badge design are no longer offered in the People interface. Stored badge data is preserved. Status labels such as **Active** and **Contractor** remain.
 
 ${CSV_EXPORT_LIMIT_GUIDANCE}
 

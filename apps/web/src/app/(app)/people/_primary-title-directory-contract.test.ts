@@ -15,7 +15,6 @@ describe('people directory primary-title contract', () => {
     expect(page).toContain("params.sort === 'title'")
     expect(page).toContain('primaryTitleName,')
     expect(table).toContain('<SortTh column="title"')
-    expect(table).toContain('<GeneratedText id="m_1a4bbe2908d1a5" />')
     expect(table).toContain("<GeneratedValue value={r.primaryTitleName ?? '—'} />")
   })
 
@@ -28,7 +27,9 @@ describe('people directory primary-title contract', () => {
     expect(csv).toContain("params.sort === 'title'")
     expect(csv).toContain("'Primary job title'")
     expect(csv).toContain("r.primaryTitleName ?? ''")
-    expect(manual).toContain('**Search by name, employee #, or job title**')
+    expect(manual).toContain(
+      'Search by name, employee number, job title, company, or service category.',
+    )
     expect(manual).toContain('Click **Create person**')
   })
 })

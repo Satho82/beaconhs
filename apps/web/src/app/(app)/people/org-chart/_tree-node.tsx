@@ -14,16 +14,8 @@ import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import { Badge } from '@beaconhs/ui'
 
-export type OrgNode = {
-  id: string
-  firstName: string
-  lastName: string
-  jobTitle: string | null
-  managerPersonId: string | null
-  reports: OrgNode[]
-  /** Set when this node was promoted to a root because its manager chain loops. */
-  inCycle?: boolean
-}
+import type { OrgNode } from './_forest'
+export type { OrgNode } from './_forest'
 
 export function TreeNode({
   node,
@@ -60,6 +52,14 @@ export function TreeNode({
           }
         />
         <div className="min-w-0 flex-1">
+          {(node.department || node.locations?.length) && (
+            <p className="text-xs text-slate-500">
+              {[node.department, ...(node.locations ?? [])].filter(Boolean).join(' · ')}
+            </p>
+          )}
+          {node.managerOutsideView && (
+            <p className="text-xs text-slate-500">Manager outside this view</p>
+          )}
           <div className="flex flex-wrap items-baseline gap-x-2">
             <Link
               href={`/people/${node.id}`}

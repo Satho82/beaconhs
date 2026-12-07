@@ -3,7 +3,6 @@ import { getGeneratedValueTranslations, getGeneratedTranslations } from '@/i18n/
 import { GeneratedText, useGeneratedTranslations, GeneratedValue } from '@/i18n/generated'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
-import { DownloadLink } from '@/components/download-link'
 import { revalidatePath } from 'next/cache'
 import { and, asc, desc, eq, isNull, ne } from 'drizzle-orm'
 import {
@@ -11,7 +10,6 @@ import {
   BadgeCheck,
   FileText,
   HardHat,
-  IdCard,
   Mail,
   Paperclip,
   Phone,
@@ -90,21 +88,17 @@ import {
   SYNC_OWNED_PERSON_RELATIONSHIPS,
 } from '@/lib/people-sync'
 import { PageContainer } from '@/components/page-layout'
-import { DirectPrintButton } from '@/components/direct-print-button'
-import { directPrintProvider } from '@beaconhs/design-studio'
-import { getConfiguredDirectPrintProviders } from '@/lib/direct-printing'
-import { normalizePersonBadgeDesign } from '@/lib/person-badge-design'
-import { renderPersonBadgePreview } from '@/lib/person-badge'
-import { CredentialFlipCard } from '@/components/credential-flip-card'
 import { setPersonGroups } from '../_actions/groups'
 import { setPersonTitles, setPrimaryPersonTitle } from '../_actions/titles'
 import { deletePersonFile } from '../_actions/files'
 import { PersonFilesDrawers } from './_files-drawers'
+import { EmploymentDetails, PropertyAssignmentsPanel } from './_workforce-panel'
 
 export const dynamic = 'force-dynamic'
 
 const TABS = [
   'overview',
+  'properties',
   'compliance',
   'training',
   'skills',
@@ -614,16 +608,22 @@ export default async function PersonDetailPage({
   )
 
   const activity = active === 'activity' ? await recentActivityForEntity(ctx, 'person', id, 50) : []
-  const badgePreview = canEdit ? await renderPersonBadgePreview(ctx, id) : null
 
   const basePath = `/people/${id}`
-  const badgeProvider = directPrintProvider(normalizePersonBadgeDesign(data.tenantSettings))
-  const availablePrintProviders = await getConfiguredDirectPrintProviders(ctx)
   return (
     <PageContainer>
       <div className="space-y-5">
         <DetailHeader
-          back={{ href: '/people', label: 'Back to people' }}
+          back={{
+            href:
+              person.metadata.employmentType === 'contractor'
+                ? '/people?kind=contractor'
+                : '/people',
+            label:
+              person.metadata.employmentType === 'contractor'
+                ? 'Back to Contractors'
+                : 'Back to People',
+          }}
           title={tGeneratedValue(`${person.firstName} ${person.lastName}`)}
           badge={
             <Badge variant={person.status === 'active' ? 'success' : 'secondary'}>
@@ -634,27 +634,18 @@ export default async function PersonDetailPage({
             canEdit ? (
               <div className="flex flex-wrap gap-2">
                 <Button asChild variant="outline" size="sm">
-                  <DownloadLink href={`${basePath}/badge`} target="_blank" rel="noreferrer">
-                    <IdCard size={14} /> <GeneratedText id="m_1036403447ff0f" />
-                  </DownloadLink>
+                  <Link
+                    href={`${basePath}?tab=overview&edit=${sp.edit === '1' ? '0' : '1'}#personal-information`}
+                  >
+                    {sp.edit === '1' ? 'Done' : 'Edit'}
+                  </Link>
                 </Button>
-                <GeneratedValue
-                  value={
-                    badgeProvider ? (
-                      <DirectPrintButton
-                        endpoint={`${basePath}/badge/print`}
-                        provider={badgeProvider}
-                        disabled={!availablePrintProviders.includes(badgeProvider)}
-                      />
-                    ) : null
-                  }
-                />
               </div>
             ) : undefined
           }
         />
 
-        <div className="grid gap-5 lg:grid-cols-[280px_1fr]">
+        <div className="grid gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
           <aside className="space-y-3">
             <Card>
               <CardContent className="space-y-3 p-5 text-sm">
@@ -669,7 +660,7 @@ export default async function PersonDetailPage({
                           className="h-20 w-20 rounded-full object-cover"
                         />
                       ) : (
-                        <div className="flex h-20 w-20 items-center justify-center rounded-full bg-teal-100 text-2xl font-semibold text-teal-800 dark:bg-teal-500/15 dark:text-teal-300">
+                        <div className="flex h-20 w-20 items-center justify-center rounded-full bg-blue-100 text-2xl font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-200">
                           <GeneratedValue value={person.firstName[0]} />
                           <GeneratedValue value={person.lastName[0]} />
                         </div>
@@ -678,7 +669,7 @@ export default async function PersonDetailPage({
                   />
                   <div className="text-center">
                     <div className="text-sm font-medium text-slate-700 dark:text-slate-200">
-                      <GeneratedValue value={primaryTitle?.name ?? '—'} />
+                      <GeneratedValue value={primaryTitle?.name ?? department?.name ?? '—'} />
                     </div>
                     <GeneratedValue
                       value={
@@ -696,6 +687,9 @@ export default async function PersonDetailPage({
                 </SidebarRow>
                 <SidebarRow label={tGenerated('m_1af68228b8305a')}>
                   <GeneratedValue value={department?.name ?? '—'} />
+                </SidebarRow>
+                <SidebarRow label="Role">
+                  <GeneratedValue value={primaryTitle?.name ?? '—'} />
                 </SidebarRow>
                 <SidebarRow label={tGenerated('m_13fc63a82a07d0')}>
                   <GeneratedValue value={crew?.name ?? '—'} />
@@ -726,7 +720,7 @@ export default async function PersonDetailPage({
                       linkedAccount ? (
                         can(ctx, 'admin.users.manage') ? (
                           <Link
-                            href={`/admin/users/${linkedAccount.membershipId}`}
+                            href={`/people/accounts?user=${linkedAccount.membershipId}`}
                             className="text-teal-700 hover:underline"
                             title={tGeneratedValue(linkedAccount.email)}
                           >
@@ -774,22 +768,6 @@ export default async function PersonDetailPage({
             </Card>
             <GeneratedValue
               value={
-                badgePreview ? (
-                  <Card>
-                    <CardHeader className="pb-2">
-                      <CardTitle className="text-sm">
-                        <GeneratedValue value="ID badge preview" />
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <CredentialFlipCard {...badgePreview} />
-                    </CardContent>
-                  </Card>
-                ) : null
-              }
-            />
-            <GeneratedValue
-              value={
                 person.emergencyContactName || person.emergencyContactPhone ? (
                   <Card className="border-red-200">
                     <CardHeader className="pb-2">
@@ -820,14 +798,16 @@ export default async function PersonDetailPage({
             />
           </aside>
 
-          <div className="space-y-4">
+          <div className="min-w-0 space-y-4">
             <TabNav
               basePath={basePath}
               currentParams={sp}
               active={active}
-              variant="pills"
+              variant="underline"
+              className="[&_[aria-selected=true]]:border-orange-500 [&_[aria-selected=true]]:text-slate-900 dark:[&_[aria-selected=true]]:text-white [&_a]:px-2 [&_a]:text-xs"
               tabs={[
                 { key: 'overview', label: 'Overview' },
+                { key: 'properties', label: 'Properties' },
                 { key: 'compliance', label: 'Compliance' },
                 {
                   key: 'training',
@@ -850,10 +830,18 @@ export default async function PersonDetailPage({
               ]}
             />
 
+            {active === 'properties' && (
+              <PropertyAssignmentsPanel
+                ctx={ctx}
+                personId={id}
+                canEdit={canEdit && !ctx.impersonation && !synced}
+                sp={sp}
+              />
+            )}
             <GeneratedValue
               value={
                 active === 'overview' ? (
-                  <div className="space-y-4">
+                  <div id="personal-information" className="space-y-4">
                     <GeneratedValue
                       value={
                         !canEdit ? (
@@ -884,71 +872,117 @@ export default async function PersonDetailPage({
                       }
                     />
 
-                    <Section
-                      title={tGenerated('m_1b2eb1ab6d7edc')}
-                      subtitle={tGenerated('m_11cc3c77f4e22f')}
-                    >
-                      <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
-                        <LiveField
-                          id={person.id}
-                          field="firstName"
-                          label={tGenerated('m_07cc2555a1b765')}
-                          initialValue={person.firstName}
-                          disabled={fieldDisabled('firstName')}
-                          updateAction={updatePersonField}
-                        />
-                        <LiveField
-                          id={person.id}
-                          field="lastName"
-                          label={tGenerated('m_0e7d90a2ba2038')}
-                          initialValue={person.lastName}
-                          disabled={fieldDisabled('lastName')}
-                          updateAction={updatePersonField}
-                        />
-                        <LiveField
-                          id={person.id}
-                          field="formalName"
-                          label={tGenerated('m_157d9bc83116b9')}
-                          initialValue={person.formalName}
-                          disabled={fieldDisabled('formalName')}
-                          updateAction={updatePersonField}
-                        />
-                        <LiveField
-                          id={person.id}
-                          field="dateOfBirth"
-                          label={tGenerated('m_1c4bc57e4c9de9')}
-                          type="date"
-                          initialValue={person.dateOfBirth}
-                          disabled={fieldDisabled('dateOfBirth')}
-                          updateAction={updatePersonField}
-                        />
-                        <LiveField
-                          id={person.id}
-                          field="employeeNo"
-                          label={tGenerated('m_0230d1a18b5206')}
-                          initialValue={person.employeeNo}
-                          disabled={fieldDisabled('employeeNo')}
-                          updateAction={updatePersonField}
-                        />
-                        <LiveField
-                          id={person.id}
-                          field="email"
-                          label={tGenerated('m_00a0ba9938bdff')}
-                          initialValue={person.email}
-                          disabled={fieldDisabled('email')}
-                          updateAction={updatePersonField}
-                        />
-                        <LiveField
-                          id={person.id}
-                          field="phone"
-                          label={tGenerated('m_129b102b56bf3a')}
-                          initialValue={person.phone}
-                          disabled={fieldDisabled('phone')}
-                          updateAction={updatePersonField}
-                        />
-                      </div>
-                    </Section>
+                    {sp.edit !== '1' ? (
+                      <Card>
+                        <CardHeader>
+                          <CardTitle>Personal Information</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+                            {[
+                              ['Full name', `${person.firstName} ${person.lastName}`],
+                              [
+                                'Employment type',
+                                person.metadata.employmentType === 'contractor'
+                                  ? 'Contractor'
+                                  : 'Employee',
+                              ],
+                              ['Date of birth', person.dateOfBirth],
+                              ['Start date', person.hireDate],
+                              ['Email', person.email],
+                              ['Phone', person.phone],
+                            ].map(([label, value]) => (
+                              <div
+                                key={label}
+                                className="grid grid-cols-[100px_minmax(0,1fr)] gap-2"
+                              >
+                                <dt className="text-xs text-slate-500">{label}</dt>
+                                <dd className="break-words text-slate-800 dark:text-slate-200">
+                                  {value || '—'}
+                                </dd>
+                              </div>
+                            ))}
+                          </dl>
+                        </CardContent>
+                      </Card>
+                    ) : (
+                      <Section
+                        title={tGenerated('m_1b2eb1ab6d7edc')}
+                        subtitle={tGenerated('m_11cc3c77f4e22f')}
+                      >
+                        <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+                          <LiveField
+                            id={person.id}
+                            field="firstName"
+                            label={tGenerated('m_07cc2555a1b765')}
+                            initialValue={person.firstName}
+                            disabled={fieldDisabled('firstName')}
+                            updateAction={updatePersonField}
+                          />
+                          <LiveField
+                            id={person.id}
+                            field="lastName"
+                            label={tGenerated('m_0e7d90a2ba2038')}
+                            initialValue={person.lastName}
+                            disabled={fieldDisabled('lastName')}
+                            updateAction={updatePersonField}
+                          />
+                          <LiveField
+                            id={person.id}
+                            field="formalName"
+                            label={tGenerated('m_157d9bc83116b9')}
+                            initialValue={person.formalName}
+                            disabled={fieldDisabled('formalName')}
+                            updateAction={updatePersonField}
+                          />
+                          <LiveField
+                            id={person.id}
+                            field="dateOfBirth"
+                            label={tGenerated('m_1c4bc57e4c9de9')}
+                            type="date"
+                            initialValue={person.dateOfBirth}
+                            disabled={fieldDisabled('dateOfBirth')}
+                            updateAction={updatePersonField}
+                          />
+                          <LiveField
+                            id={person.id}
+                            field="employeeNo"
+                            label={tGenerated('m_0230d1a18b5206')}
+                            initialValue={person.employeeNo}
+                            disabled={fieldDisabled('employeeNo')}
+                            updateAction={updatePersonField}
+                          />
+                          <LiveField
+                            id={person.id}
+                            field="email"
+                            label={tGenerated('m_00a0ba9938bdff')}
+                            initialValue={person.email}
+                            disabled={fieldDisabled('email')}
+                            updateAction={updatePersonField}
+                          />
+                          <LiveField
+                            id={person.id}
+                            field="phone"
+                            label={tGenerated('m_129b102b56bf3a')}
+                            initialValue={person.phone}
+                            disabled={fieldDisabled('phone')}
+                            updateAction={updatePersonField}
+                          />
+                        </div>
+                      </Section>
+                    )}
 
+                    <PropertyAssignmentsPanel
+                      ctx={ctx}
+                      personId={id}
+                      canEdit={canEdit && !ctx.impersonation && !synced}
+                      sp={sp}
+                    />
+                    <EmploymentDetails
+                      personId={id}
+                      metadata={person.metadata}
+                      canEdit={canEdit && !ctx.impersonation && !synced}
+                    />
                     <Section
                       title={tGenerated('m_04a447b0e8003b')}
                       subtitle={tGenerated('m_1d7da8d570e8f4')}
@@ -1358,6 +1392,11 @@ export default async function PersonDetailPage({
                 active === 'skills' ? (
                   <Card>
                     <CardHeader>
+                      {canManageModule(ctx, 'training') && (
+                        <Link href={`/people/skills?person=${id}`}>
+                          Assign skills & record competency assessments
+                        </Link>
+                      )}
                       <CardTitle>
                         <GeneratedText id="m_08ac3bc5c6d094" />
                       </CardTitle>

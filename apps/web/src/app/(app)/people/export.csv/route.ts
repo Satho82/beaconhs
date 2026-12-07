@@ -1,5 +1,5 @@
 import type { NextRequest } from 'next/server'
-import { and, asc, desc, eq, ilike, isNull, or, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, ilike, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { primaryPersonTitleName } from '@beaconhs/db'
 import { departments, people, trades } from '@beaconhs/db/schema'
 import { assertCan } from '@beaconhs/tenant'
@@ -14,6 +14,7 @@ import {
 import { csvColumns, selectCsvColumns } from '@/lib/export-columns'
 import { parseListParams, pickString } from '@/lib/list-params'
 import { isRouterPrefetch } from '@/lib/router-prefetch'
+import { workforceFilters } from '../_lib/directory-filters'
 
 export const dynamic = 'force-dynamic'
 
@@ -47,19 +48,22 @@ export async function GET(req: NextRequest) {
 
   const rows = await ctx.db(async (tx) => {
     const primaryTitleName = primaryPersonTitleName(people.id, people.tenantId)
-    const filters: SQL<unknown>[] = [isNull(people.deletedAt)]
+    const filters: SQL<unknown>[] = [isNull(people.deletedAt), ...workforceFilters(sp)]
     if (params.q) {
       const term = `%${params.q}%`
       const cond = or(
         ilike(people.firstName, term),
         ilike(people.lastName, term),
+        ilike(people.email, term),
+        sql`concat_ws(' ', ${people.firstName}, ${people.lastName}) ilike ${term}`,
         ilike(people.employeeNo, term),
         ilike(primaryTitleName, term),
+        sql`${people.metadata}->>'company' ilike ${term}`,
+        sql`${people.metadata}->>'serviceCategory' ilike ${term}`,
       )
       if (cond) filters.push(cond)
     }
     if (statusFilter !== 'all') filters.push(eq(people.status, statusFilter))
-    if (departmentFilter) filters.push(eq(people.departmentId, departmentFilter))
     const whereClause = and(...filters)
 
     const orderBy =
@@ -103,7 +107,15 @@ export async function GET(req: NextRequest) {
     summary: `Exported ${rows.length} people to CSV`,
     metadata: {
       format: 'csv',
-      filters: { q: params.q ?? null, status: statusFilter, department: departmentFilter },
+      filters: {
+        q: params.q ?? null,
+        status: statusFilter,
+        department: departmentFilter,
+        kind: sp.kind ?? null,
+        property: sp.property ?? null,
+        company: sp.company ?? null,
+        service: sp.service ?? null,
+      },
     },
   })
 

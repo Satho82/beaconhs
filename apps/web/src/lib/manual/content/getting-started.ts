@@ -70,7 +70,9 @@ There is one navigation tree, not a second set of legacy category headings. Save
 
 You only see the items your role allows. If a page is missing, ask your supervisor or admin.
 
-The **Dashboard** shows your open work at a glance. The overview shows permitted action plans, maintenance, training and meter readings for your authorised properties. Selecting a property narrows the overview where applicable. Tap a card to open its module. Your customised dashboard remains below the overview; use **Customise** to arrange its cards.
+The **Dashboard** opens the Operations Command Centre. Use the property switcher to view one property or your authorised portfolio. Select a KPI to open its filtered list. The **My Action Centre** puts overdue and urgent work first. Select **View all** to search and page through one source at a time. **Upcoming deadlines** displays the next dates from your available sources.
+
+Select **Customise dashboard** to show, hide or reorder widgets using the arrow buttons. Select **Save layout** to keep your changes, or **Restore defaults** to reset them. Select **Analytics dashboard** to open and customise your saved analytics canvas.
 
 ## Turning on dark mode
 

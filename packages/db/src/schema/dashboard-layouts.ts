@@ -48,6 +48,7 @@ export type DashboardLayoutData = {
   }>
   /** Per-user Quick-actions widget config. Undefined ⇒ fall back to defaults. */
   quickActions?: DashboardQuickAction[]
+  operationsWidgets?: Array<{ id: string; enabled: boolean }>
 }
 
 export const userDashboardLayouts = pgTable(

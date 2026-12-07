@@ -1,169 +1,677 @@
-import { loadEnabledModuleKeys } from '@/lib/module-entitlements/server'
-import { getGeneratedTranslations } from '@/i18n/generated.server'
-import { requireRequestContext } from '@/lib/auth'
+import { Suspense, type ReactNode } from 'react'
+import Link from 'next/link'
+import {
+  ArrowRight,
+  CalendarClock,
+  ClipboardCheck,
+  ClipboardList,
+  FileClock,
+  MessageSquare,
+  Plus,
+} from 'lucide-react'
+import { Button, Select } from '@beaconhs/ui'
+import { actionPropertyScope, can } from '@beaconhs/tenant'
 import { getTranslations } from 'next-intl/server'
 import { PageContainer } from '@/components/page-layout'
-import { loadDashboardMetrics } from './_metrics'
-import { loadDashboardLayout } from './_load-layout'
-import { DashboardGrid } from './_dashboard-grid'
-import { WidgetCard } from './_widget-views'
-import { WIDGETS, WIDGET_CARD_KEY } from './_widget-registry'
-import { canSeeOrgAggregates, canSeeWidget } from './_widget-access'
-import { DashboardHeader } from './_dashboard-header'
-import { PropertyOverview } from './_property-overview'
-import { loadCardsForPalette } from '../insights/cards/_data'
-import { loadDashboardCardRenders } from '../insights/_data'
-import { ensureSystemCards } from '../insights/_system-cards'
-import { CardCell } from '../insights/_viz/card-cell.client'
-import { isUuid } from '@/lib/list-params'
+import { HospitalityPropertySwitcher } from '@/components/hospitality-property-switcher'
+import { Pagination } from '@/components/pagination'
+import { getSessionUser, requireRequestContext } from '@/lib/auth'
+import { loadEnabledModuleKeys } from '@/lib/module-entitlements/server'
+import { resolveHospitalityPropertyContext } from '@/lib/hospitality/property-context'
+import { canStartFinancialRequest } from '@/lib/approvals/production'
+import { parseListParams, pickString } from '@/lib/list-params'
+import { getGeneratedValueTranslations } from '@/i18n/generated.server'
+import { buildGreeting } from './_dashboard-header'
+import { OperationsCustomise } from './_operations-customise'
+import { openDashboardProperty } from './_operations-actions'
+import { readOperationsPreferences } from './_operations-preferences'
+import { widgetPreferences, widgets, type WidgetId } from './_operations-widgets'
+import {
+  loadActions,
+  loadAwaitingApprovals,
+  loadHandoverWork,
+  loadPersonalCompliance,
+  loadRiskReviews,
+  type WorkItem,
+} from './_operations-data'
 
-export async function generateMetadata() {
-  const tGenerated = await getGeneratedTranslations()
-  return { title: tGenerated('m_0948bd8dc78958') }
-}
 export const dynamic = 'force-dynamic'
+export async function generateMetadata() {
+  const label = await getGeneratedValueTranslations()
+  return { title: label('Operations Command Centre') }
+}
 
-/**
- * Dashboard — role-aware, user-customisable.
- *
- *   1. Resolve role tier + load layout (user's saved or role default)
- *   2. Fetch the full metrics payload once
- *   3. Build {widgetId -> JSX} map for every widget present in the layout
- *   4. Hand off to <DashboardGrid mode="view">
- *
- * The grid renders each card from the map at the saved position. The
- * "Customize" CTA in the header navigates to /dashboard/customize where
- * the same grid is rendered in edit mode.
- */
-export default async function DashboardPage() {
+type Search = Record<string, string | string[] | undefined>
+const actionHref = '/corrective-actions?status=active'
+const overdueHref = actionHref + '&due=overdue&sort=due_on&dir=asc'
+const handoverHref = '/hospitality/handover?view=history&acknowledgement=pending'
+const textLink = 'text-sm font-medium underline underline-offset-4'
+const muted = 'text-sm text-slate-600 dark:text-slate-300'
+const control =
+  'min-w-0 rounded-md border border-slate-300 bg-transparent px-2 py-1.5 text-sm dark:border-slate-600'
+
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<Search> }) {
+  const search = await searchParams
+  if (search.view === 'analytics') {
+    const { AnalyticsDashboard } = await import('./_analytics-dashboard')
+    return <AnalyticsDashboard />
+  }
+
   const ctx = await requireRequestContext()
   const t = await getTranslations('Dashboard')
-  const today = new Date()
-  const todayIso = today.toISOString().slice(0, 10)
-
-  const [{ layout, role }, data, systemCards] = await Promise.all([
-    loadDashboardLayout(ctx),
-    loadDashboardMetrics(ctx, today),
-    ensureSystemCards(ctx),
+  const label = await getGeneratedValueTranslations()
+  const [modules, context, saved, account] = await Promise.all([
+    loadEnabledModuleKeys(ctx),
+    resolveHospitalityPropertyContext(ctx),
+    readOperationsPreferences(ctx),
+    ctx.membership ? null : getSessionUser(),
   ])
-
-  // Drop org/aggregate cards a self-tier viewer may not see — the security
-  // guarantee: a saved/edited/migrated layout can never surface another user's
-  // data. Personal widgets always pass; placed Insights cards need analytics
-  // access. Everything below renders from `widgets` / `visibleLayout`.
-  const enabledModules = await loadEnabledModuleKeys(ctx)
-  const complianceEnabled = enabledModules.has('hospitality.compliance')
-  const complianceWidgets = new Set([
-    'kpi-training-compliance',
-    'kpi-document-compliance',
-    'personal-my-compliance',
-  ])
-  const widgets = layout.widgets.filter(
-    (w) => canSeeWidget(ctx, w.id) && (complianceEnabled || !complianceWidgets.has(w.id)),
+  const now = new Date()
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: ctx.timezone }).format(now)
+  const date = new Intl.DateTimeFormat(ctx.locale, {
+    dateStyle: 'full',
+    timeZone: ctx.timezone,
+  }).format(now)
+  const greeting = buildGreeting(
+    now,
+    ctx.timezone,
+    ctx.membership?.displayName ?? account?.name ?? null,
+    {
+      morning: t('goodMorning'),
+      afternoon: t('goodAfternoon'),
+      evening: t('goodEvening'),
+    },
   )
-  const visibleLayout = { ...layout, widgets }
+  const canAuthor = actionPropertyScope(ctx).mode !== 'property' || !!context.activePropertyId
+  const actionsAccess =
+    modules.has('core.action-plans') &&
+    (can(ctx, 'ca.read.all') || can(ctx, 'ca.read.site') || can(ctx, 'ca.read.self'))
+  const handoverAccess =
+    modules.has('core.handover') && can(ctx, 'hospitality.read') && !!ctx.membership
+  const approvalSession =
+    modules.has('approvals') && !!ctx.membership && !ctx.impersonation && !ctx.apiKey
+  const approvalsAccess = approvalSession && can(ctx, 'approvals.read')
+  const riskAccess =
+    modules.has('core.risk') && can(ctx, 'hospitality.read') && context.properties.length > 0
+  const complianceAccess =
+    modules.has('hospitality.compliance') &&
+    !!ctx.personId &&
+    (['core.risk', 'core.inspections', 'core.diary-tasks', 'core.training'] as const).some((key) =>
+      modules.has(key),
+    )
+  const quick = [
+    modules.has('core.handover') &&
+      can(ctx, 'hospitality.manage') &&
+      !!ctx.membership &&
+      canAuthor &&
+      context.properties.length > 0 && { title: 'New handover', href: '/hospitality/handover' },
+    modules.has('core.incidents') &&
+      can(ctx, 'incidents.create') && { title: 'Report incident', href: '/incidents/new' },
+    modules.has('core.action-plans') &&
+      can(ctx, 'ca.create') &&
+      canAuthor && { title: 'Create action', href: '/corrective-actions/new' },
+  ].filter((item) => item !== false)
+  const canSubmit = approvalSession && can(ctx, 'approvals.submit')
+  const sources = [
+    actionsAccess && { id: 'actions', name: 'Action plans' },
+    approvalsAccess && { id: 'approvals', name: 'Approvals' },
+    handoverAccess && { id: 'handover', name: 'Handover' },
+    complianceAccess && { id: 'compliance', name: 'Compliance and training' },
+  ].filter((item) => item !== false)
+  const available: WidgetId[] = []
+  if (sources.length) available.push('actions')
+  if (context.properties.length && (actionsAccess || handoverAccess || approvalsAccess))
+    available.push('properties')
+  if (actionsAccess || complianceAccess || riskAccess) available.push('deadlines')
+  if (quick.length || canSubmit) available.push('shortcuts')
+  if (complianceAccess || riskAccess) available.push('compliance')
+  if (complianceAccess && modules.has('core.training')) available.push('training')
+  if (handoverAccess) available.push('handover')
+  if (approvalsAccess) available.push('approvals')
 
-  // Every placed widget is EITHER a bespoke widget key, a headline analytics key
-  // backed by an Insights system card (WIDGET_CARD_KEY), or a saved library-card
-  // uuid. Resolve the latter two to real Cards and run them through the SAME
-  // engine + viz as /insights — so the homepage shows identical real data and a
-  // card built once renders on both surfaces. Build widgetId -> cardId plus the
-  // de-duped set of distinct cards to compile (one render even if placed twice).
-  type CardItem = Parameters<typeof loadDashboardCardRenders>[1][number]
-  const widgetToCardId = new Map<string, string>()
-  const cardsToRun = new Map<string, CardItem>()
-  for (const w of widgets) {
-    const card = systemCards.get(WIDGET_CARD_KEY[w.id] ?? '')
-    if (!card) continue
-    widgetToCardId.set(w.id, card.id)
-    cardsToRun.set(card.id, { ...card, kind: 'question', config: null })
-  }
-  const uuidIds = widgets
-    .filter((w) => !(w.id in WIDGETS) && !widgetToCardId.has(w.id) && isUuid(w.id))
-    .map((w) => w.id)
-  if (uuidIds.length > 0) {
-    const byId = new Map((await loadCardsForPalette(ctx)).map((c) => [c.id, c]))
-    for (const id of uuidIds) {
-      const c = byId.get(id)
-      if (!c) continue
-      widgetToCardId.set(id, c.id)
-      cardsToRun.set(c.id, c)
-    }
-  }
-  const renders = await loadDashboardCardRenders(ctx, [...cardsToRun.values()])
-  const renderByCardId = new Map(renders.map((r) => [r.id, r] as const))
-
-  // Pre-render every placed widget into a serialisable map keyed by id. Doing
-  // this in the RSC keeps each card a pure JSX subtree we can ship to the client.
-  const nodes: Record<string, React.ReactNode> = {}
-  for (const w of widgets) {
-    const cardId = widgetToCardId.get(w.id)
-    if (cardId) {
-      const render = renderByCardId.get(cardId)
-      if (render) nodes[w.id] = <CardCell key={w.id} render={render} />
-    } else if (w.id in WIDGETS) {
-      nodes[w.id] = (
-        <WidgetCard
-          key={w.id}
-          widgetId={w.id}
-          data={data}
-          todayIso={todayIso}
-          quickActions={layout.quickActions}
-        />
-      )
-    }
-  }
-
-  const greeting = buildGreeting(today, ctx.timezone, ctx.membership?.displayName ?? null, {
-    morning: t('goodMorning'),
-    afternoon: t('goodAfternoon'),
-    evening: t('goodEvening'),
+  const preferences = widgetPreferences(saved)
+  const visible = preferences.filter((item) => item.enabled && available.includes(item.id))
+  const enabled = new Set(visible.map((item) => item.id))
+  const expanded = search.view === 'work' && sources.length > 0
+  const source = sources.find((item) => item.id === search.source) ?? sources[0]
+  const listing = parseListParams(search, {
+    sort: 'priority',
+    dir: 'asc',
+    perPage: 20,
+    allowedSorts: ['priority'] as const,
   })
-  // The tenant rollup is org data — omit it for self-only viewers (they'd have
-  // no org cards either, so the number would be the only leak).
-  const tenantSummary = canSeeOrgAggregates(ctx)
-    ? t('tenantSummary', { people: data.peopleCount, incidents: data.incidents30 })
-    : null
+  const page = expanded ? listing.page : 1
+  const limit = expanded ? 20 : 6
+  const scope = {
+    ...context,
+    propertyIds: context.properties.map((property) => property.id),
+    today,
+    q: expanded ? (listing.q?.slice(0, 120) ?? '') : '',
+    limit,
+    offset: (page - 1) * limit,
+  }
+  const inQueue = (id: string) => (expanded ? source?.id === id : enabled.has('actions'))
+  const result = Promise.allSettled([
+    actionsAccess
+      ? loadActions(ctx, scope, inQueue('actions'), enabled.has('deadlines') && !expanded)
+      : null,
+    approvalsAccess ? loadAwaitingApprovals(ctx, scope, inQueue('approvals')) : null,
+    handoverAccess ? loadHandoverWork(ctx, scope, inQueue('handover')) : null,
+    complianceAccess &&
+    (inQueue('compliance') ||
+      (!expanded &&
+        ['deadlines', 'compliance', 'training'].some((id) => enabled.has(id as WidgetId))))
+      ? loadPersonalCompliance(ctx, scope, modules)
+      : null,
+    canSubmit && enabled.has('shortcuts') && !expanded
+      ? canStartFinancialRequest(ctx, context.activePropertyId)
+      : false,
+    riskAccess && !expanded && (enabled.has('compliance') || enabled.has('deadlines'))
+      ? loadRiskReviews(ctx, scope)
+      : null,
+  ] as const)
 
   return (
     <PageContainer>
       <div className="space-y-5">
-        <DashboardHeader greeting={greeting} tenantSummary={tenantSummary} />
-        <PropertyOverview ctx={ctx} data={data} modules={enabledModules} />
-
-        <DashboardGrid initialLayout={visibleLayout} nodes={nodes} role={role} mode="view" />
+        <header className="uv-surface flex flex-wrap items-start justify-between gap-4 border-l-4 border-l-[rgb(var(--color-accent))] p-4 sm:p-6">
+          <div className="min-w-0 space-y-2">
+            <p className={muted}>{label('Operations Command Centre')}</p>
+            <h1 className="text-2xl font-semibold tracking-tight break-words sm:text-3xl">
+              {greeting}
+            </h1>
+            <p className={muted}>
+              <time dateTime={today}>{date}</time>
+            </p>
+            {context.properties.length > 0 ? (
+              <HospitalityPropertySwitcher {...context} />
+            ) : (
+              <p className={muted}>{label('Organisation workspace')}</p>
+            )}
+          </div>
+          <div className="flex min-w-0 flex-wrap items-start gap-3">
+            {ctx.membership && !ctx.impersonation && available.length > 0 && (
+              <OperationsCustomise initial={preferences} available={available} />
+            )}
+            <Link href="/dashboard?view=analytics" className={`${textLink} py-2`}>
+              {label('Analytics dashboard')}
+            </Link>
+          </div>
+        </header>
+        <Suspense
+          fallback={
+            <p className="uv-surface p-5 text-sm" role="status">
+              {label('Loading operational activity…')}
+            </p>
+          }
+        >
+          <OperationsContent />
+        </Suspense>
       </div>
     </PageContainer>
   )
+
+  async function OperationsContent() {
+    const [
+      actionsResult,
+      approvalsResult,
+      handoversResult,
+      complianceResult,
+      submitResult,
+      riskResult,
+    ] = await result
+    const actions = actionsResult.status === 'fulfilled' ? actionsResult.value : null
+    const approvals = approvalsResult.status === 'fulfilled' ? approvalsResult.value : null
+    const handovers = handoversResult.status === 'fulfilled' ? handoversResult.value : null
+    const compliance = complianceResult.status === 'fulfilled' ? complianceResult.value : null
+    const risk = riskResult.status === 'fulfilled' ? riskResult.value : null
+    const failed = [
+      actionsResult,
+      approvalsResult,
+      handoversResult,
+      complianceResult,
+      submitResult,
+      riskResult,
+    ].some((item) => item.status === 'rejected')
+    const approvalHref =
+      '/approvals/awaiting?status=pending' +
+      (context.activePropertyId ? '&property=' + context.activePropertyId : '')
+    const kpis = [
+      {
+        name: 'Open actions',
+        value: actions && sum(actions.groups, 'open'),
+        href: actionHref,
+        show: actionsAccess,
+        icon: ClipboardList,
+      },
+      {
+        name: 'Pending approvals',
+        value: approvals && sum(approvals.groups, 'pending'),
+        href: approvalHref,
+        show: approvalsAccess,
+        icon: ClipboardCheck,
+      },
+      {
+        name: 'Unacknowledged handovers',
+        value: handovers && sum(handovers.groups, 'pending'),
+        href: handoverHref,
+        show: handoverAccess,
+        icon: MessageSquare,
+      },
+      {
+        name: 'Overdue actions',
+        value: actions && sum(actions.groups, 'overdue'),
+        href: overdueHref,
+        show: actionsAccess,
+        icon: FileClock,
+      },
+    ].filter((item) => item.show)
+    const deadlines = [
+      ...(actions?.upcoming ?? []),
+      ...(compliance?.upcoming ?? []),
+      ...(risk?.upcoming ?? []),
+    ]
+      .sort((a, b) => (a.dueOn ?? '').localeCompare(b.dueOn ?? '') || a.id.localeCompare(b.id))
+      .slice(0, 6)
+    const names = new Map(context.properties.map((property) => [property.id, property.name]))
+    const list = (items: WorkItem[], empty: string) =>
+      items.length ? (
+        <ul className="divide-y divide-slate-200 dark:divide-slate-700">
+          {items.map((item) => (
+            <li
+              key={item.source + item.id}
+              className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-3"
+            >
+              <div className="min-w-0">
+                <Link
+                  href={item.href}
+                  prefetch={false}
+                  className="text-sm font-semibold break-words hover:underline"
+                >
+                  {item.title}
+                </Link>
+                <p className={`${muted} break-words`}>
+                  {label(item.source)}
+                  {item.propertyId && names.get(item.propertyId)
+                    ? ` · ${names.get(item.propertyId)}`
+                    : ''}
+                </p>
+              </div>
+              <div className="flex max-w-full flex-wrap items-center gap-2 text-xs">
+                {item.priority && (
+                  <span className="rounded bg-slate-100 px-2 py-1 capitalize dark:bg-slate-800">
+                    {label(item.priority)}
+                  </span>
+                )}
+                <span className="capitalize">{label(item.status.replaceAll('_', ' '))}</span>
+                {item.dueOn && (
+                  <time
+                    dateTime={item.dueOn}
+                    className={
+                      item.dueOn < today ? 'font-semibold text-red-700 dark:text-red-300' : muted
+                    }
+                  >
+                    {new Intl.DateTimeFormat(ctx.locale, {
+                      dateStyle: 'medium',
+                      timeZone: 'UTC',
+                    }).format(new Date(item.dueOn))}
+                  </time>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={muted}>{label(empty)}</p>
+      )
+    const feeds = { actions, approvals, handover: handovers, compliance }
+    const work = expanded && source ? feeds[source.id as keyof typeof feeds] : null
+    const items = expanded
+      ? (work?.assignments ?? [])
+      : Object.values(feeds)
+          .flatMap((feed) => feed?.assignments ?? [])
+          .sort(
+            (a, b) =>
+              urgency(a, today) - urgency(b, today) ||
+              (a.dueOn ?? '9999').localeCompare(b.dueOn ?? '9999'),
+          )
+          .slice(0, limit)
+    const quickActions =
+      submitResult.status === 'fulfilled' && submitResult.value
+        ? [...quick, { title: 'Request approval', href: '/approvals/new' }]
+        : quick
+    const propertyPageSize = 6
+    const propertyPage = parseListParams(
+      { page: search.propertyPage },
+      {
+        sort: 'name',
+        dir: 'asc',
+        allowedSorts: ['name'] as const,
+      },
+    ).page
+    const selected = context.activePropertyId
+      ? context.properties.filter((property) => property.id === context.activePropertyId)
+      : context.properties
+    const panels: Record<WidgetId, ReactNode> = {
+      actions: (
+        <Panel
+          title={label(widgets.actions)}
+          action={
+            <Link className={textLink} href="/dashboard?view=work">
+              {label('View all')}
+            </Link>
+          }
+        >
+          {list(
+            items,
+            failed
+              ? 'No work could be shown from the available sources.'
+              : 'Nothing is waiting for you in this context.',
+          )}
+        </Panel>
+      ),
+      deadlines: (
+        <Panel title={label(widgets.deadlines)} icon={<CalendarClock size={18} aria-hidden />}>
+          {list(deadlines, 'No upcoming deadlines in the available sources.')}
+        </Panel>
+      ),
+      properties: (
+        <Panel title={label(widgets.properties)}>
+          <ul className="divide-y divide-slate-200 dark:divide-slate-700">
+            {selected
+              .slice((propertyPage - 1) * propertyPageSize, propertyPage * propertyPageSize)
+              .map((property) => {
+                const counts = actions?.groups.find((group) => group.propertyId === property.id)
+                const pending =
+                  approvals?.groups.find((group) => group.propertyId === property.id)?.pending ?? 0
+                const shifts =
+                  handovers?.groups.find((group) => group.propertyId === property.id)?.recent ?? 0
+                const denominator = (counts?.open ?? 0) + (counts?.closed ?? 0)
+                return (
+                  <li key={property.id} className="space-y-1 py-2">
+                    {context.activePropertyId ? (
+                      <p className="text-sm font-semibold break-words">{property.name}</p>
+                    ) : (
+                      <form action={openDashboardProperty}>
+                        <input type="hidden" name="property" value={property.id} />
+                        <button className={textLink} type="submit">
+                          {property.name}
+                        </button>
+                      </form>
+                    )}
+                    <p className={`${muted} flex flex-wrap gap-x-3 gap-y-1`}>
+                      {actions && (
+                        <>
+                          <span>
+                            {counts?.open ?? 0} {label('open')}
+                          </span>
+                          <span>
+                            {counts?.overdue ?? 0} {label('overdue')}
+                          </span>
+                        </>
+                      )}
+                      {approvals && (
+                        <span>
+                          {pending} {label('awaiting your approval')}
+                        </span>
+                      )}
+                      {handovers && (
+                        <span>
+                          {shifts} {label('handovers in 7 days')}
+                        </span>
+                      )}
+                      {counts && denominator > 0 && (
+                        <span>
+                          {Math.round((100 * counts.closed) / denominator)}%{' '}
+                          {label('actions completed')}
+                        </span>
+                      )}
+                    </p>
+                  </li>
+                )
+              })}
+          </ul>
+          {selected.length > propertyPageSize && (
+            <Pagination
+              basePath="/dashboard"
+              currentParams={search}
+              total={selected.length}
+              page={propertyPage}
+              perPage={propertyPageSize}
+              pageParamKey="propertyPage"
+            />
+          )}
+        </Panel>
+      ),
+      shortcuts:
+        quickActions.length > 0 ? (
+          <Panel title={label(widgets.shortcuts)}>
+            <div className="flex flex-wrap gap-2">
+              {quickActions.map((item) => (
+                <Link
+                  prefetch={false}
+                  key={item.href}
+                  href={item.href}
+                  className={`${control} inline-flex items-center gap-1`}
+                >
+                  <Plus size={14} aria-hidden />
+                  {label(item.title)}
+                </Link>
+              ))}
+            </div>
+          </Panel>
+        ) : null,
+      compliance: (
+        <Panel
+          title={label(widgets.compliance)}
+          action={
+            <>
+              {riskAccess && (
+                <Link className={textLink} href="/hospitality/risk">
+                  {label('Risk register')}
+                </Link>
+              )}
+              {complianceAccess && (
+                <Link className={textLink} href="/compliance/mine">
+                  {label('My compliance')}
+                </Link>
+              )}
+            </>
+          }
+        >
+          {list(
+            [
+              ...(risk?.due ?? []),
+              ...(compliance?.assignments ?? []).filter((item) => item.source === 'Compliance'),
+            ].slice(0, 6),
+            'No outstanding obligations in the current preview.',
+          )}
+        </Panel>
+      ),
+      training: (
+        <Panel
+          title={label(widgets.training)}
+          action={
+            <Link className={textLink} href="/compliance/mine?kind=training">
+              {label('My training obligations')}
+            </Link>
+          }
+        >
+          {list(
+            (compliance?.assignments ?? []).filter((item) => item.source === 'Training'),
+            'No outstanding training in the current preview.',
+          )}
+        </Panel>
+      ),
+      handover: (
+        <Panel
+          title={label(widgets.handover)}
+          action={
+            <Link className={textLink} href="/hospitality/handover?view=history">
+              {label('History')}
+            </Link>
+          }
+        >
+          <p className={muted}>
+            {handovers
+              ? `${sum(handovers.groups, 'recent')} ${label('handovers in the last seven days')}`
+              : label('Handover activity unavailable.')}
+          </p>
+        </Panel>
+      ),
+      approvals: (
+        <Panel
+          title={label(widgets.approvals)}
+          action={
+            <Link className={textLink} href="/approvals/my">
+              {label('My requests')}
+            </Link>
+          }
+        >
+          <p className={muted}>
+            {approvals
+              ? `${sum(approvals.groups, 'pending')} ${label('awaiting your approval')}`
+              : label('Approval activity unavailable.')}
+          </p>
+        </Panel>
+      ),
+    }
+
+    return (
+      <>
+        {failed && (
+          <p role="status" className="uv-surface p-3 text-sm">
+            {label('Some dashboard data is temporarily unavailable.')}
+          </p>
+        )}
+        {kpis.length > 0 && (
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            {kpis.map(({ name, value, href, icon: Icon }) => (
+              <Link
+                key={name}
+                href={href}
+                className="uv-surface min-w-0 p-3 hover:shadow-sm sm:p-4"
+              >
+                <span className="flex items-start justify-between gap-2">
+                  <span className={`${muted} break-words`}>{label(name)}</span>
+                  <Icon
+                    size={17}
+                    className="hidden shrink-0 text-[rgb(var(--color-accent))] sm:block"
+                    aria-hidden
+                  />
+                </span>
+                <span className="mt-2 block text-2xl font-semibold tabular-nums sm:text-3xl">
+                  {value ?? '—'}
+                </span>
+              </Link>
+            ))}
+          </div>
+        )}
+        {expanded ? (
+          <Panel
+            title={label(widgets.actions)}
+            action={
+              <Link href="/dashboard" className={textLink}>
+                {label('Back to dashboard')}
+              </Link>
+            }
+          >
+            <form action="/dashboard" method="get" className="mb-3 flex flex-wrap items-end gap-2">
+              <input type="hidden" name="view" value="work" />
+              <label className="grid min-w-0 gap-1 text-sm">
+                {label('Source')}
+                <Select className={control} name="source" defaultValue={source?.id}>
+                  {sources.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {label(item.name)}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+              <label className="grid min-w-0 gap-1 text-sm">
+                {label('Search')}
+                <input
+                  className={control}
+                  type="search"
+                  name="q"
+                  maxLength={120}
+                  defaultValue={scope.q}
+                />
+              </label>
+              <Button type="submit" size="sm">
+                {label('Apply filters')}
+              </Button>
+            </form>
+            {list(items, 'No matching work in this source.')}
+            <Pagination
+              basePath="/dashboard"
+              currentParams={search}
+              total={work?.total ?? 0}
+              page={page}
+              perPage={limit}
+            />
+          </Panel>
+        ) : visible.length > 0 ? (
+          <div className="grid min-w-0 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {visible.map(
+              (item) =>
+                panels[item.id] && (
+                  <div
+                    key={item.id}
+                    className={item.id === 'actions' ? 'min-w-0 md:col-span-2' : 'min-w-0'}
+                  >
+                    {panels[item.id]}
+                  </div>
+                ),
+            )}
+          </div>
+        ) : (
+          <p className="uv-surface p-5 text-sm">
+            {label('No dashboard widgets are enabled for this workspace.')}
+          </p>
+        )}
+      </>
+    )
+  }
 }
 
-function buildGreeting(
-  now: Date,
-  timeZone: string,
-  name: string | null,
-  copy: { morning: string; afternoon: string; evening: string },
-): string {
-  // Read the hour in the USER's timezone, not the server's. This renders in a
-  // Server Component, so a bare now.getHours() uses the deploy container's clock
-  // (UTC in prod) and greets "morning" during someone's evening. Mirrors the
-  // tz-aware hour read in packages/reports/src/cadence.ts.
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hour: '2-digit',
-    hour12: false,
-  }).formatToParts(now)
-  const raw = Number(parts.find((p) => p.type === 'hour')?.value ?? '0')
-  const hour = raw === 24 ? 0 : raw // some platforms emit '24' for midnight
-  const stem = hour < 12 ? copy.morning : hour < 17 ? copy.afternoon : copy.evening
-  const firstName = firstNameFrom(name)
-  return firstName ? `${stem}, ${firstName}` : stem
+function Panel({
+  title,
+  action,
+  icon,
+  children,
+}: {
+  title: string
+  action?: ReactNode
+  icon?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <section className="uv-surface min-w-0 space-y-3 p-4 sm:p-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-base font-semibold">
+          {icon}
+          {title}
+        </h2>
+        {action && (
+          <div className="flex items-center gap-1">
+            {action}
+            <ArrowRight size={13} aria-hidden />
+          </div>
+        )}
+      </div>
+      {children}
+    </section>
+  )
 }
 
-// Display names can arrive as "First Last" or "Last, First" (the employee
-// directory convention). Pull the real first name out of either shape.
-function firstNameFrom(name: string | null): string | null {
-  if (!name) return null
-  const trimmed = name.trim()
-  const base = trimmed.includes(',') ? (trimmed.split(',')[1] ?? '') : trimmed
-  return base.trim().split(/\s+/)[0] || null
+function sum<K extends string>(groups: Array<Record<K, number>>, key: K) {
+  return groups.reduce((total, group) => total + group[key], 0)
+}
+
+function urgency(item: WorkItem, today: string) {
+  if (item.dueOn && item.dueOn < today) return 0
+  if (item.priority === 'critical' || item.priority === 'urgent') return 1
+  if (item.priority === 'high' || item.priority === 'important') return 2
+  return 3
 }

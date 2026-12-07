@@ -79,6 +79,8 @@ export async function saveDashboardLayout(input: unknown) {
       )
       .limit(1)
     const layout: DashboardLayoutData = { widgets }
+    if (existing?.layout.operationsWidgets)
+      layout.operationsWidgets = existing.layout.operationsWidgets
     if (existing?.layout.quickActions) layout.quickActions = existing.layout.quickActions
 
     await tx
@@ -151,7 +153,11 @@ export async function saveQuickActions(input: unknown) {
       existing?.sourceRole === sourceRole
         ? existing.layout.widgets
         : dashboardDefault.layout.widgets
-    const layout: DashboardLayoutData = { widgets: baseWidgets, quickActions: parsed.data }
+    const layout: DashboardLayoutData = {
+      widgets: baseWidgets,
+      quickActions: parsed.data,
+      operationsWidgets: existing?.layout.operationsWidgets,
+    }
 
     await tx
       .insert(userDashboardLayouts)
@@ -218,6 +224,23 @@ export async function resetDashboardLayout() {
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${`dashboard:${ctx.tenantId}:${ctx.userId}`}, 0))`,
     )
+    const [updated] = await tx
+      .update(userDashboardLayouts)
+      .set({
+        layout: sql`jsonb_build_object('widgets', '[]'::jsonb, 'operationsWidgets', ${userDashboardLayouts.layout}->'operationsWidgets')`,
+        sourceRole: null,
+        isCustomised: false,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(userDashboardLayouts.tenantId, ctx.tenantId),
+          eq(userDashboardLayouts.userId, ctx.userId),
+          sql`${userDashboardLayouts.layout} ? 'operationsWidgets'`,
+        ),
+      )
+      .returning({ id: userDashboardLayouts.id })
+    if (updated) return
     await tx
       .delete(userDashboardLayouts)
       .where(

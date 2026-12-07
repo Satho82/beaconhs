@@ -40,3 +40,30 @@ export function DashboardHeader({
     </header>
   )
 }
+
+export function buildGreeting(
+  now: Date,
+  timeZone: string,
+  name: string | null,
+  copy: { morning: string; afternoon: string; evening: string },
+): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hour: '2-digit',
+    hour12: false,
+  }).formatToParts(now)
+  const raw = Number(parts.find((p) => p.type === 'hour')?.value ?? '0')
+  const hour = raw === 24 ? 0 : raw // some platforms emit '24' for midnight
+  const stem = hour < 12 ? copy.morning : hour < 17 ? copy.afternoon : copy.evening
+  const firstName = firstNameFrom(name)
+  return firstName ? `${stem}, ${firstName}` : stem
+}
+
+// Display names can arrive as "First Last" or "Last, First" (the employee
+// directory convention). Pull the real first name out of either shape.
+function firstNameFrom(name: string | null): string | null {
+  if (!name) return null
+  const trimmed = name.trim()
+  const base = trimmed.includes(',') ? (trimmed.split(',')[1] ?? '') : trimmed
+  return base.trim().split(/\s+/)[0] || null
+}

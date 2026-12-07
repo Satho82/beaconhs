@@ -44,7 +44,7 @@ export default async function CustomiseDashboardPage() {
         <div className="flex items-center justify-between gap-3">
           <div>
             <Link
-              href="/dashboard"
+              href="/dashboard?view=analytics"
               className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 transition hover:text-teal-700 dark:text-slate-400 dark:hover:text-teal-300"
             >
               <ArrowLeft size={12} />
@@ -67,6 +67,7 @@ export default async function CustomiseDashboardPage() {
           nodes={nodes}
           role={role}
           mode="edit"
+          saveRedirectHref="/dashboard?view=analytics"
           libraryCards={libraryCards}
           allowedWidgetIds={allowedWidgetIds}
         />

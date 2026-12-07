@@ -19,7 +19,7 @@ import { requireRequestContext } from '@/lib/auth'
 import { assertTenantModuleEntitled } from '@/lib/module-entitlements/server'
 import { createRoomMaintenanceIssue } from '@/lib/hospitality/maintenance'
 import { getGeneratedValueTranslations } from '@/i18n/generated.server'
-import { parseListParams } from '@/lib/list-params'
+import { isUuid, parseListParams } from '@/lib/list-params'
 import {
   requireAuthoringProperty,
   resolveHospitalityPropertyContext,
@@ -168,6 +168,8 @@ export default async function HandoverPage({
   const [data, options] = await Promise.all([
     listHandovers(ctx, {
       propertyId: propertyContext.activePropertyId,
+      id: typeof search.entry === 'string' && isUuid(search.entry) ? search.entry : undefined,
+      needsAcknowledgement: search.acknowledgement === 'pending' && !!ctx.membership,
       q: params.q,
       page: params.page,
       perPage: params.perPage,
@@ -474,6 +476,11 @@ export default async function HandoverPage({
       {isHistory ? (
         <>
           <TableToolbar className="mt-5">
+            {(search.entry || search.acknowledgement === 'pending') && (
+              <Link href={BASE + '?view=history'} className="text-sm underline">
+                {t('Show all handovers')}
+              </Link>
+            )}
             <SearchInput
               placeholder={t('Search handover notes, department, location or property…')}
             />

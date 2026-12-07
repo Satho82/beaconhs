@@ -250,7 +250,7 @@ export function hospitalityHandoverChildPredicate(table: string): string {
 // Source rows are read under the same tenant RLS. Do not trust a mutable metadata
 // hint over an authoritative parent. Unknown linked sources deliberately fail
 // closed. An empty result denotes a verified non-property source; NULL is unresolved.
-function sourceProperty(table: string): string {
+export function sourceProperty(table: string): string {
   const source = `${table}.source_entity_type`
   const sourceId = `${table}.source_entity_id`
   const tenant = `${table}.tenant_id`

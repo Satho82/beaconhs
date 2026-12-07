@@ -17,3 +17,5 @@ export * from './risk-catalogue'
 export * from './tenant-baseline'
 export * from './form-response-parent-lock'
 export * from './module-entitlements'
+
+export { sourceProperty as correctiveActionPropertySql } from './action-property-policy'

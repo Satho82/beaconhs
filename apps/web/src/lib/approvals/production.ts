@@ -491,11 +491,12 @@ export async function productionList(
     propertyId: string
     page: number
     perPage: number
+    groupByProperty?: boolean
   },
 ) {
   return ctx.db(async (tx) => {
     const { fresh, propertyIds } = await approvalReadScope(tx, ctx)
-    const teamIds = await teamPropertyIds(tx, ctx, fresh)
+    const teamIds = filters.view === 'awaiting' ? [] : await teamPropertyIds(tx, ctx, fresh)
     if (['team', 'reports', 'history'].includes(filters.view) && !teamIds.length)
       throw new Error('Team approval authority required')
     const propertyFilter = filters.propertyId ? uuid.parse(filters.propertyId) : null
@@ -508,20 +509,25 @@ export async function productionList(
       AND (${filters.view}<>'awaiting' OR (r.status='pending' AND ${assignee}=${ctx.membership!.id}))
       AND (${!['team', 'reports', 'history'].includes(filters.view)} OR r.property_id IN (${teamScope}))
       AND (${propertyFilter}::uuid IS NULL OR r.property_id=${propertyFilter}::uuid)
-      AND (${filters.status}='' OR r.status=${filters.status})
-      AND (r.title ILIKE ${'%' + filters.q + '%'} OR f.category ILIKE ${'%' + filters.q + '%'} OR f.supplier ILIKE ${'%' + filters.q + '%'})`
+      AND (${filters.status}='' OR r.status=${filters.status})`
+    const matchesSearch = sql`(r.title ILIKE ${'%' + filters.q + '%'} OR f.category ILIKE ${'%' + filters.q + '%'} OR f.supplier ILIKE ${'%' + filters.q + '%'})`
     const from = sql`FROM approval_requests r LEFT JOIN approval_financial_sources f ON f.tenant_id=r.tenant_id AND f.property_id=r.property_id AND f.id=r.source_id
       JOIN hospitality_properties p ON p.tenant_id=r.tenant_id AND p.id=r.property_id`
     const rows =
-      await tx.execute(sql`SELECT r.id,r.title,r.status,r.created_at,r.current_stage,r.stage_count,f.category,f.amount,f.currency,f.supplier,p.name AS property_name ${from} WHERE ${where}
+      await tx.execute(sql`SELECT r.id,r.title,r.status,r.property_id,r.created_at,r.current_stage,r.stage_count,f.category,f.amount,f.currency,f.supplier,p.name AS property_name ${from} WHERE ${where} AND ${matchesSearch}
       ORDER BY r.created_at DESC,r.id DESC LIMIT ${filters.perPage} OFFSET ${(filters.page - 1) * filters.perPage}`)
     const totals = await tx.execute(
-      sql`SELECT r.status,count(*) AS total,f.currency,coalesce(sum(f.amount),0) AS amount ${from} WHERE ${where} GROUP BY r.status,f.currency ORDER BY r.status,f.currency`,
+      sql`SELECT r.status,count(*) AS total,f.currency,coalesce(sum(f.amount),0) AS amount ${from} WHERE ${where} AND ${matchesSearch} GROUP BY r.status,f.currency ORDER BY r.status,f.currency`,
     )
+    const propertyTotals = filters.groupByProperty
+      ? await tx.execute(
+          sql`SELECT r.property_id,count(*) AS total ${from} WHERE ${where} GROUP BY r.property_id`,
+        )
+      : []
     const breakdown =
       filters.view === 'reports'
         ? await tx.execute(
-            sql`SELECT p.name AS property_name,f.category,f.currency,r.status,count(*) AS total,sum(f.amount) AS amount ${from} WHERE ${where} GROUP BY p.name,f.category,f.currency,r.status ORDER BY p.name,f.category,f.currency,r.status LIMIT 500`,
+            sql`SELECT p.name AS property_name,f.category,f.currency,r.status,count(*) AS total,sum(f.amount) AS amount ${from} WHERE ${where} AND ${matchesSearch} GROUP BY p.name,f.category,f.currency,r.status ORDER BY p.name,f.category,f.currency,r.status LIMIT 500`,
           )
         : []
     const properties = await tx.execute(
@@ -531,6 +537,7 @@ export async function productionList(
       rows,
       totals,
       breakdown,
+      propertyTotals,
       properties,
       total: totals.reduce((sum, r) => sum + Number(r.total), 0),
     }
@@ -683,4 +690,22 @@ export async function attachApprovalDocument(
     if (uploaded) await deleteObject({ key }).catch(() => undefined)
     throw error
   }
+}
+
+export async function canStartFinancialRequest(
+  ctx: RequestContext,
+  activePropertyId: string | null,
+) {
+  return ctx.db(async (tx) => {
+    const fresh = await gate(tx, ctx)
+    const ids = await approvalPropertyIds(tx, ctx, fresh, 'approvals.submit')
+    if (!ids.length) return false
+    const rows = await tx.execute(sql`SELECT 1 FROM approval_workflows w
+      JOIN approval_workflow_rules r ON r.tenant_id=w.tenant_id AND r.property_id=w.property_id AND r.workflow_id=w.id
+      WHERE w.tenant_id=${ctx.tenantId} AND w.active=true
+      AND w.property_id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb))
+      AND (${activePropertyId}::uuid IS NULL OR w.property_id=${activePropertyId}::uuid)
+      LIMIT 1`)
+    return rows.length > 0
+  })
 }

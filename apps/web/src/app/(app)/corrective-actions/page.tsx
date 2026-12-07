@@ -21,6 +21,7 @@ import { FilterChips } from '@/components/filter-bar'
 import { ListPageLayout } from '@/components/page-layout'
 import { TableToolbar } from '@/components/table-toolbar'
 import { CorrectiveActionsSubNav } from '@/components/corrective-actions-sub-nav'
+import { actionStatusFilter, overdueActionFilter } from './_active-statuses'
 import { RecordsTable, type RecordsTableRow } from './_records-table'
 
 export async function generateMetadata() {
@@ -41,6 +42,7 @@ const SORTS = [
 ] as const
 
 const STATUS_OPTIONS = [
+  { value: 'active', label: 'Active' },
   { value: 'open', label: 'Open' },
   { value: 'in_progress', label: 'In progress' },
   { value: 'pending_verification', label: 'Pending verification' },
@@ -73,6 +75,8 @@ export default async function CorrectiveActionsPage({
   // statuses" chip) clears the default so every status shows.
   const statusRaw = pickString(sp.status) ?? 'open'
   const statusFilter = statusRaw === 'all' ? undefined : statusRaw
+  const today = new Date().toISOString().slice(0, 10)
+  const overdue = pickString(sp.due) === 'overdue'
   const sevFilter = pickString(sp.severity)
   const ctx = await requireRequestContext()
   const propertyContext = await resolveHospitalityPropertyContext(ctx)
@@ -92,7 +96,10 @@ export default async function CorrectiveActionsPage({
       ownerCols: [correctiveActions.ownerTenantUserId],
       siteCol: correctiveActions.siteOrgUnitId,
     })
-    const filters: SQL<unknown>[] = [isNull(correctiveActions.deletedAt)]
+    const filters: SQL<unknown>[] = [
+      isNull(correctiveActions.deletedAt),
+      eq(correctiveActions.isDraft, false),
+    ]
     if (vis) filters.push(vis)
     if (params.q) {
       const term = `%${params.q}%`
@@ -103,7 +110,9 @@ export default async function CorrectiveActionsPage({
       )
       if (cond) filters.push(cond)
     }
-    if (statusFilter) filters.push(eq(correctiveActions.status, statusFilter as any))
+    const status = actionStatusFilter(statusFilter)
+    if (status) filters.push(status)
+    if (overdue) filters.push(overdueActionFilter(ctx.timezone))
     if (sevFilter) filters.push(eq(correctiveActions.severity, sevFilter as any))
     const whereClause = and(...filters)
 
@@ -144,7 +153,11 @@ export default async function CorrectiveActionsPage({
       .limit(params.perPage)
       .offset((params.page - 1) * params.perPage)
 
-    const facetWhere = and(isNull(correctiveActions.deletedAt), vis)
+    const facetWhere = and(
+      isNull(correctiveActions.deletedAt),
+      eq(correctiveActions.isDraft, false),
+      vis,
+    )
     const ss = await tx
       .select({ s: correctiveActions.status, c: count() })
       .from(correctiveActions)
@@ -163,7 +176,6 @@ export default async function CorrectiveActionsPage({
     }
   })
 
-  const today = new Date().toISOString().slice(0, 10)
   const openActions =
     (statusCounts.open ?? 0) +
     (statusCounts.in_progress ?? 0) +
@@ -202,6 +214,7 @@ export default async function CorrectiveActionsPage({
                         href={buildExportHref('/corrective-actions/export.csv', {
                           ...sp,
                           status: statusRaw,
+                          due: overdue ? 'overdue' : undefined,
                         })}
                       >
                         <Button variant="outline">
@@ -304,7 +317,10 @@ export default async function CorrectiveActionsPage({
               label={tGenerated('m_0b9da892d6faf0')}
               allLabel="All statuses"
               defaultValue="open"
-              options={STATUS_OPTIONS.map((o) => ({ ...o, count: statusCounts[o.value] }))}
+              options={STATUS_OPTIONS.map((o) => ({
+                ...o,
+                count: o.value === 'active' ? openActions : statusCounts[o.value],
+              }))}
             />
             <FilterChips
               basePath="/corrective-actions"

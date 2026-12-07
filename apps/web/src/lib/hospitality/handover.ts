@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, ilike, inArray, isNull, notExists, or, sql } from 'drizzle-orm'
 import {
   correctiveActions,
   hospitalityBuildings,
@@ -14,6 +14,7 @@ import {
   tenantUsers,
   users,
 } from '@beaconhs/db/schema'
+import type { Database } from '@beaconhs/db'
 import { assertCan, type RequestContext } from '@beaconhs/tenant'
 import { recordAuditInTransaction } from '@/lib/audit'
 import {
@@ -499,25 +500,52 @@ export async function carryForwardHandover(ctx: RequestContext, handoverId: stri
   })
 }
 
+export function needsHandoverAcknowledgement(tx: Database, tenantId: string, authorId: string) {
+  return notExists(
+    tx
+      .select({ id: hospitalityHandoverAcknowledgements.id })
+      .from(hospitalityHandoverAcknowledgements)
+      .where(
+        and(
+          eq(hospitalityHandoverAcknowledgements.tenantId, tenantId),
+          eq(hospitalityHandoverAcknowledgements.authorId, authorId),
+          eq(hospitalityHandoverAcknowledgements.handoverId, hospitalityHandovers.id),
+        ),
+      ),
+  )
+}
+
 export async function listHandovers(
   ctx: RequestContext,
-  options: { propertyId?: string | null; q?: string; page: number; perPage: number },
+  options: {
+    propertyId?: string | null
+    id?: string
+    needsAcknowledgement?: boolean
+    q?: string
+    page: number
+    perPage: number
+  },
 ) {
   readGate(ctx)
   if (options.propertyId) assertCanAccessProperty(ctx, options.propertyId)
-  const where = and(
-    eq(hospitalityHandovers.tenantId, ctx.tenantId),
-    options.propertyId ? eq(hospitalityHandovers.propertyId, options.propertyId) : undefined,
-    options.q
-      ? or(
-          ilike(hospitalityHandovers.note, `%${options.q}%`),
-          ilike(hospitalityHandovers.department, `%${options.q}%`),
-          ilike(hospitalityHandovers.location, `%${options.q}%`),
-          ilike(hospitalityProperties.name, `%${options.q}%`),
-        )
-      : undefined,
-  )
   return ctx.db(async (tx) => {
+    const where = and(
+      eq(hospitalityHandovers.tenantId, ctx.tenantId),
+      isNull(hospitalityProperties.deletedAt),
+      options.id ? eq(hospitalityHandovers.id, options.id) : undefined,
+      options.needsAcknowledgement
+        ? needsHandoverAcknowledgement(tx, ctx.tenantId, memberId(ctx))
+        : undefined,
+      options.propertyId ? eq(hospitalityHandovers.propertyId, options.propertyId) : undefined,
+      options.q
+        ? or(
+            ilike(hospitalityHandovers.note, `%${options.q}%`),
+            ilike(hospitalityHandovers.department, `%${options.q}%`),
+            ilike(hospitalityHandovers.location, `%${options.q}%`),
+            ilike(hospitalityProperties.name, `%${options.q}%`),
+          )
+        : undefined,
+    )
     const base = tx
       .select({
         handover: hospitalityHandovers,

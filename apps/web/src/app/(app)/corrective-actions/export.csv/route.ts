@@ -17,6 +17,7 @@ import {
   applyActiveHospitalityPropertyScope,
   resolveHospitalityPropertyContext,
 } from '@/lib/hospitality/property-context'
+import { actionStatusFilter, overdueActionFilter } from '../_active-statuses'
 import { isRouterPrefetch } from '@/lib/router-prefetch'
 
 export const dynamic = 'force-dynamic'
@@ -57,7 +58,10 @@ export async function GET(req: NextRequest) {
   }
 
   const rows = await ctx.db(async (tx) => {
-    const filters: SQL<unknown>[] = [isNull(correctiveActions.deletedAt)]
+    const filters: SQL<unknown>[] = [
+      isNull(correctiveActions.deletedAt),
+      eq(correctiveActions.isDraft, false),
+    ]
     await applyActiveHospitalityPropertyScope(ctx, tx, propertyContext.activePropertyId)
     const vis = await moduleScopeWhere(ctx, tx, {
       prefix: 'ca',
@@ -74,7 +78,9 @@ export async function GET(req: NextRequest) {
       )
       if (cond) filters.push(cond)
     }
-    if (statusFilter) filters.push(eq(correctiveActions.status, statusFilter as any))
+    const status = actionStatusFilter(statusFilter)
+    if (status) filters.push(status)
+    if (sp.due === 'overdue') filters.push(overdueActionFilter(ctx.timezone))
     if (sevFilter) filters.push(eq(correctiveActions.severity, sevFilter as any))
     const whereClause = filters.length > 0 ? and(...filters) : undefined
 

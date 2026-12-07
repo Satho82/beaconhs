@@ -85,7 +85,7 @@ export const WALKTHROUGHS: Walkthrough[] = [
       {
         target: '[data-walkthrough="nav:/dashboard"]',
         title: 'Dashboard',
-        body: 'Your home page. It shows what needs your attention and shortcuts to common tasks.',
+        body: 'Your home page. Use the property switcher to focus the Operations Command Centre and select View all to browse your assigned work.',
       },
       {
         target: '[data-walkthrough="nav:/my"]',

@@ -204,6 +204,6 @@ export function getModuleDefinition(moduleKey: ModuleKey): ModuleDefinition {
 }
 
 export function isModuleEnabledByDefault(moduleKey: ModuleKey): boolean {
-  const module = getModuleDefinition(moduleKey)
-  return 'defaultEnabled' in module ? module.defaultEnabled : moduleKey.startsWith('core.')
+  const definition = getModuleDefinition(moduleKey)
+  return 'defaultEnabled' in definition ? definition.defaultEnabled : moduleKey.startsWith('core.')
 }

@@ -50,7 +50,7 @@ describe('risk review schedule', () => {
     expect(filterRiskReviewSchedule(items, { category: 'catering', status: 'overdue' })).toEqual([
       items[0],
     ])
-    expect(filterRiskReviewSchedule(items, { date: 'overdue' })).toEqual([items[0]])
+    expect(filterRiskReviewSchedule(items, { date: 'overdue' }, today)).toEqual([items[0]])
   })
 
   it('ignores malformed and missing review dates rather than classifying them as overdue', () => {

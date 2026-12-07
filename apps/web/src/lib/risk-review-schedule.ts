@@ -61,6 +61,7 @@ export function reviewScheduleMetrics<
 export function filterRiskReviewSchedule<T extends RiskReviewScheduleItem>(
   rows: readonly T[],
   filter: RiskReviewScheduleFilter,
+  now = new Date(),
 ) {
   const query = filter.q?.trim().toLowerCase() ?? ''
   return rows.filter((row) => {
@@ -72,19 +73,19 @@ export function filterRiskReviewSchedule<T extends RiskReviewScheduleItem>(
       return false
     if (filter.status && filter.status !== 'all' && row.status !== filter.status) return false
     if (filter.date && filter.date !== 'all') {
-      if (filter.date === 'recent') return reviewScheduleMetrics([row]).recentlyReviewed === 1
+      if (filter.date === 'recent') return reviewScheduleMetrics([row], now).recentlyReviewed === 1
       const due = row.nextReviewDate
       if (!due) return false
-      if (filter.date === 'overdue' && !(due < new Date().toISOString().slice(0, 10))) return false
+      if (filter.date === 'overdue' && !(due < now.toISOString().slice(0, 10))) return false
       if (filter.date === 'next-30') {
-        const metrics = reviewScheduleMetrics([row])
+        const metrics = reviewScheduleMetrics([row], now)
         if (metrics.dueIn30Days !== 1) return false
       }
       if (filter.date === 'next-90') {
-        const metrics = reviewScheduleMetrics([row])
+        const metrics = reviewScheduleMetrics([row], now)
         if (metrics.dueIn30Days + metrics.dueIn31To90Days !== 1) return false
       }
-      if (filter.date === '31-90' && reviewScheduleMetrics([row]).dueIn31To90Days !== 1)
+      if (filter.date === '31-90' && reviewScheduleMetrics([row], now).dueIn31To90Days !== 1)
         return false
     }
     return true

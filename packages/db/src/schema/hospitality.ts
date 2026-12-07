@@ -73,6 +73,17 @@ export const operationalTaskLifecycleStage = pgEnum('operational_task_lifecycle_
   'manager_notification',
   'escalated',
 ])
+export const handoverPublicationStatus = pgEnum('handover_publication_status', [
+  'draft',
+  'published',
+  'archived',
+])
+export const handoverActionStatus = pgEnum('handover_action_status', [
+  'open',
+  'in_progress',
+  'completed',
+  'cancelled',
+])
 export const managerSignoffKind = pgEnum('manager_signoff_kind', ['weekly', 'monthly'])
 export const tenantModuleEntitlementState = pgEnum('tenant_module_entitlement_state', [
   'enabled',
@@ -424,6 +435,130 @@ export const operationalTaskLifecycleEvents = pgTable(
       columns: [t.tenantId, t.occurrenceId],
       foreignColumns: [operationalTaskOccurrences.tenantId, operationalTaskOccurrences.id],
     }).onDelete('cascade'),
+  }),
+)
+
+/**
+ * A published handover is an immutable point-in-time operational briefing.
+ * Action rows deliberately have their own lifecycle: publishing a handover
+ * must never mark its outstanding work complete.
+ */
+export const handovers = pgTable(
+  'handovers',
+  {
+    id: id(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    propertyId: uuid('property_id').notNull(),
+    title: text('title').notNull(),
+    department: text('department'),
+    shift: text('shift').notNull(),
+    handoverAt: timestamp('handover_at', { withTimezone: true }).notNull(),
+    status: handoverPublicationStatus('status').default('draft').notNull(),
+    priority: text('priority').default('normal').notNull(),
+    notes: text('notes').default('').notNull(),
+    keyPoints: jsonb('key_points').$type<string[]>().default([]).notNull(),
+    authorTenantUserId: uuid('author_tenant_user_id').notNull(),
+    publishedAt: timestamp('published_at', { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => ({
+    tenantIdId: uniqueIndex('handovers_tenant_id_id_ux').on(t.tenantId, t.id),
+    propertyDate: index('handovers_tenant_property_handover_at_idx').on(
+      t.tenantId,
+      t.propertyId,
+      t.handoverAt,
+    ),
+    search: index('handovers_tenant_status_handover_at_idx').on(t.tenantId, t.status, t.handoverAt),
+    propertyFk: foreignKey({
+      name: 'handovers_tenant_property_fk',
+      columns: [t.tenantId, t.propertyId],
+      foreignColumns: [hospitalityProperties.tenantId, hospitalityProperties.id],
+    }),
+    authorFk: foreignKey({
+      name: 'handovers_tenant_author_fk',
+      columns: [t.tenantId, t.authorTenantUserId],
+      foreignColumns: [tenantUsers.tenantId, tenantUsers.id],
+    }),
+  }),
+)
+
+export const handoverActions = pgTable(
+  'handover_actions',
+  {
+    id: id(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    handoverId: uuid('handover_id').notNull(),
+    title: text('title').notNull(),
+    status: handoverActionStatus('status').default('open').notNull(),
+    priority: text('priority').default('normal').notNull(),
+    dueAt: timestamp('due_at', { withTimezone: true }),
+    assignedToTenantUserId: uuid('assigned_to_tenant_user_id'),
+    carriedForwardFromId: uuid('carried_forward_from_id'),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    completedByTenantUserId: uuid('completed_by_tenant_user_id'),
+    ...timestamps,
+  },
+  (t) => ({
+    tenantIdId: uniqueIndex('handover_actions_tenant_id_id_ux').on(t.tenantId, t.id),
+    handoverStatus: index('handover_actions_tenant_handover_status_idx').on(
+      t.tenantId,
+      t.handoverId,
+      t.status,
+    ),
+    carryForward: uniqueIndex('handover_actions_carry_forward_ux').on(
+      t.tenantId,
+      t.carriedForwardFromId,
+    ),
+    handoverFk: foreignKey({
+      name: 'handover_actions_tenant_handover_fk',
+      columns: [t.tenantId, t.handoverId],
+      foreignColumns: [handovers.tenantId, handovers.id],
+    }).onDelete('cascade'),
+    assigneeFk: foreignKey({
+      name: 'handover_actions_tenant_assignee_fk',
+      columns: [t.tenantId, t.assignedToTenantUserId],
+      foreignColumns: [tenantUsers.tenantId, tenantUsers.id],
+    }),
+    completerFk: foreignKey({
+      name: 'handover_actions_tenant_completer_fk',
+      columns: [t.tenantId, t.completedByTenantUserId],
+      foreignColumns: [tenantUsers.tenantId, tenantUsers.id],
+    }),
+  }),
+)
+
+export const handoverAcknowledgements = pgTable(
+  'handover_acknowledgements',
+  {
+    id: id(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    handoverId: uuid('handover_id').notNull(),
+    tenantUserId: uuid('tenant_user_id').notNull(),
+    acknowledgedAt: timestamp('acknowledged_at', { withTimezone: true }).defaultNow().notNull(),
+    ...timestamps,
+  },
+  (t) => ({
+    acknowledgement: uniqueIndex('handover_acknowledgements_handover_user_ux').on(
+      t.tenantId,
+      t.handoverId,
+      t.tenantUserId,
+    ),
+    handoverFk: foreignKey({
+      name: 'handover_acknowledgements_tenant_handover_fk',
+      columns: [t.tenantId, t.handoverId],
+      foreignColumns: [handovers.tenantId, handovers.id],
+    }).onDelete('cascade'),
+    userFk: foreignKey({
+      name: 'handover_acknowledgements_tenant_user_fk',
+      columns: [t.tenantId, t.tenantUserId],
+      foreignColumns: [tenantUsers.tenantId, tenantUsers.id],
+    }),
   }),
 )
 

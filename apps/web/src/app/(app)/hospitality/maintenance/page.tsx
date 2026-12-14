@@ -257,49 +257,31 @@ export default async function MaintenanceQueue({
       {data.rows.length === 0 ? (
         <EmptyState className="mt-4" title={translateValue('No maintenance issues found')} />
       ) : (
-        <div className="mt-4 grid gap-3">
-          {data.rows.map(({ issue, roomCode, roomName, propertyName }) => (
-            <Link
-              key={issue.id}
-              href={`/hospitality/maintenance/${issue.id}`}
-              className="uv-record-link p-5"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                  <p className="mb-1 font-mono text-xs font-medium text-slate-500 dark:text-slate-400">
-                    {issue.reference}
-                  </p>
-                  <strong className="text-base font-semibold">{issue.summary}</strong>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Badge
-                    variant={
-                      issue.priority === 'critical'
-                        ? 'destructive'
-                        : issue.priority === 'high'
-                          ? 'warning'
-                          : 'outline'
-                    }
-                  >
-                    {translateValue(issue.priority)}
-                  </Badge>
-                  <Badge
-                    variant={
-                      issue.status === 'completed' || issue.status === 'closed'
-                        ? 'success'
-                        : 'secondary'
-                    }
-                  >
-                    {translateValue(issue.status.replaceAll('_', ' '))}
-                  </Badge>
-                </div>
-              </div>
-              <p className="mt-3 text-sm text-slate-600 dark:text-slate-400">
-                {propertyName} · {roomName || `${translateValue('Room')} ${roomCode}`} ·{' '}
-                {translateValue(issue.source.replaceAll('_', ' '))}
-              </p>
-            </Link>
-          ))}
+        <div className="mt-4 overflow-hidden rounded-xl border bg-background">
+          <div className="grid grid-cols-[1fr_auto] border-b bg-muted/30 px-4 py-2 text-xs font-medium text-muted-foreground sm:grid-cols-[1fr_12rem_9rem]">
+            <span>{translateValue('Task')}</span>
+            <span className="hidden sm:block">{translateValue('Location')}</span>
+            <span>{translateValue('Status')}</span>
+          </div>
+          <div className="border-b px-4 py-3 text-sm font-semibold">
+            {translateValue('Maintenance queue')}
+          </div>
+          {data.rows.map(({ issue, roomCode, roomName, propertyName }) => {
+            const complete = issue.status === 'completed' || issue.status === 'closed'
+            return (
+              <Link key={issue.id} href={`/hospitality/maintenance/${issue.id}`} className="hover:bg-muted/40 grid grid-cols-[1fr_auto] items-center border-b px-4 py-3 transition-colors last:border-b-0 sm:grid-cols-[1fr_12rem_9rem]">
+                <span className="flex min-w-0 items-center gap-3">
+                  <span aria-label={complete ? translateValue('Completed') : translateValue('Open')} className={`flex size-5 shrink-0 items-center justify-center rounded-full border text-xs ${complete ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-muted-foreground text-transparent'}`}>✓</span>
+                  <span className="min-w-0">
+                    <span className={`block truncate font-medium ${complete ? 'text-muted-foreground line-through' : ''}`}>{issue.summary}</span>
+                    <span className="text-muted-foreground block truncate text-xs">{issue.reference} · {translateValue(issue.priority)} · {translateValue(issue.source.replaceAll('_', ' '))}</span>
+                  </span>
+                </span>
+                <span className="text-muted-foreground hidden truncate text-sm sm:block">{propertyName} · {roomName || `${translateValue('Room')} ${roomCode}`}</span>
+                <span className="ml-3 sm:ml-0"><Badge variant={complete ? 'success' : issue.priority === 'critical' ? 'destructive' : issue.priority === 'high' ? 'warning' : 'secondary'}>{translateValue(issue.status.replaceAll('_', ' '))}</Badge></span>
+              </Link>
+            )
+          })}
         </div>
       )}
       <Pagination

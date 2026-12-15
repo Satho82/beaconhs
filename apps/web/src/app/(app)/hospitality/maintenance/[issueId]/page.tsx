@@ -1,6 +1,6 @@
 import { getGeneratedTranslations, getGeneratedValueTranslations } from '@/i18n/generated.server'
 import { isUuid } from '@/lib/list-params'
-import { and, eq } from 'drizzle-orm'
+import { and, count, desc, eq, ilike, or, sql } from 'drizzle-orm'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Badge, Button, Label, PageHeader, Select } from '@beaconhs/ui'
@@ -14,6 +14,7 @@ import {
   maintenanceIssues,
   tenantUsers,
   users,
+  auditLog,
 } from '@beaconhs/db/schema'
 import { PhotoUploaderSection } from '@/components/photo-uploader-section'
 import { RawImage } from '@/components/raw-image'
@@ -26,13 +27,28 @@ import { assertCan, can } from '@beaconhs/tenant'
 import { updateMaintenanceIssueAction } from '../../properties/actions'
 import { hospitalityPropertyWhere } from '@/lib/hospitality/property-access'
 import { attachMaintenanceEvidenceAction } from './actions'
+import { Pagination } from '@/components/pagination'
+import { pickString } from '@/lib/list-params'
 
-export default async function IssuePage({ params }: { params: Promise<{ issueId: string }> }) {
+export default async function IssuePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ issueId: string }>
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
   const [translateHospitality, translateValue] = await Promise.all([
     getGeneratedTranslations(),
     getGeneratedValueTranslations(),
   ])
   const { issueId } = await params
+  const search = await searchParams
+  const historySearch = (pickString(search.historySearch) ?? '').trim().slice(0, 100)
+  const historyPage = Math.max(
+    1,
+    Math.min(100000, Number.parseInt(pickString(search.historyPage) ?? '', 10) || 1),
+  )
+  const historyPerPage = 20
   if (!isUuid(issueId)) notFound()
   const ctx = await requireRequestContext()
   await assertTenantModuleEntitled(ctx, 'hospitality.maintenance')
@@ -117,6 +133,43 @@ export default async function IssuePage({ params }: { params: Promise<{ issueId:
     return { row, members, evidence }
   })
   if (!data.row) notFound()
+  const history = await ctx.db(async (tx) => {
+    const where = and(
+      eq(auditLog.tenantId, ctx.tenantId),
+      eq(auditLog.entityType, 'maintenance_issue'),
+      eq(auditLog.entityId, issueId),
+      historySearch
+        ? or(
+            ilike(auditLog.summary, `%${historySearch}%`),
+            ilike(users.name, `%${historySearch}%`),
+            ilike(sql<string>`${auditLog.metadata}->>'actorName'`, `%${historySearch}%`),
+          )
+        : undefined,
+    )
+    const rows = await tx
+      .select({
+        id: auditLog.id,
+        action: auditLog.action,
+        summary: auditLog.summary,
+        before: auditLog.before,
+        after: auditLog.after,
+        metadata: auditLog.metadata,
+        occurredAt: auditLog.occurredAt,
+        actor: users.name,
+      })
+      .from(auditLog)
+      .leftJoin(users, eq(users.id, auditLog.actorUserId))
+      .where(where)
+      .orderBy(desc(auditLog.occurredAt), desc(auditLog.id))
+      .limit(historyPerPage)
+      .offset((historyPage - 1) * historyPerPage)
+    const [total] = await tx
+      .select({ value: count() })
+      .from(auditLog)
+      .leftJoin(users, eq(users.id, auditLog.actorUserId))
+      .where(where)
+    return { rows, total: total?.value ?? 0 }
+  })
   const { issue: r } = data.row
   const selectedStatus =
     r.status === 'triaged' ? 'assigned' : r.status === 'work_ordered' ? 'in_progress' : r.status
@@ -286,6 +339,69 @@ export default async function IssuePage({ params }: { params: Promise<{ issueId:
             </div>
           )
         })}
+      </section>
+      <section className="mt-4 rounded-lg border p-4">
+        <h2 className="font-semibold">{translateValue('Activity History')}</h2>
+        <p className="text-muted-foreground text-sm">
+          {translateValue(
+            'Recorded activity is shown below. Earlier details may not be available.',
+          )}
+        </p>
+        <form className="mt-3">
+          <label>
+            {translateValue('Search activity')}{' '}
+            <input
+              className="rounded border px-2 py-1"
+              name="historySearch"
+              defaultValue={historySearch}
+            />
+          </label>
+          <button className="ml-2" type="submit">
+            {translateValue('Search')}
+          </button>
+        </form>
+        {history.rows.length === 0 ? (
+          <p className="mt-3 text-sm">{translateValue('No recorded activity found.')}</p>
+        ) : (
+          <ol className="mt-3 divide-y">
+            {history.rows.map((entry) => {
+              const actor =
+                typeof entry.metadata.actorName === 'string'
+                  ? entry.metadata.actorName
+                  : entry.actor || 'Unknown'
+              const keys = [
+                ...new Set([...Object.keys(entry.before ?? {}), ...Object.keys(entry.after ?? {})]),
+              ]
+              const changes = keys.filter(
+                (key) => JSON.stringify(entry.before?.[key]) !== JSON.stringify(entry.after?.[key]),
+              )
+              const value = (v: unknown) =>
+                v == null ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v)
+              return (
+                <li key={entry.id} className="py-3 text-sm break-words">
+                  <p className="font-medium">{entry.summary || entry.action}</p>
+                  <p className="text-muted-foreground">
+                    {actor} ·{' '}
+                    {entry.occurredAt.toLocaleString(ctx.locale, { timeZone: ctx.timezone })}
+                  </p>
+                  {changes.map((key) => (
+                    <p key={key}>
+                      {key}: {value(entry.before?.[key])} → {value(entry.after?.[key])}
+                    </p>
+                  ))}
+                </li>
+              )
+            })}
+          </ol>
+        )}
+        <Pagination
+          basePath={`/hospitality/maintenance/${issueId}`}
+          currentParams={search}
+          total={history.total}
+          page={historyPage}
+          perPage={historyPerPage}
+          pageParamKey="historyPage"
+        />
       </section>
       <section className="mt-4 rounded-lg border p-4 break-words">
         <h2 className="font-semibold">{translateValue('Resolution and record history')}</h2>

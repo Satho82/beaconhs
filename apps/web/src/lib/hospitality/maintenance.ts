@@ -10,10 +10,25 @@ import {
 } from '@beaconhs/db/schema'
 import { assertCan, type RequestContext } from '@beaconhs/tenant'
 import { assertTenantModuleEntitled } from '@/lib/module-entitlements/server'
-import { recordAudit } from '@/lib/audit'
+import { recordAuditInTransaction } from '@/lib/audit'
+import { users } from '@beaconhs/db/schema'
 import { assertCanAccessProperty } from '@/lib/hospitality/property-access'
 import { validateTenantImageAttachmentIdsInTx } from '@/lib/attachment-validation'
 import { assertCanUseEvidenceAttachments } from '@/lib/attachment-evidence-access'
+async function actorName(
+  tx: import('@beaconhs/db').Database,
+  ctx: RequestContext,
+): Promise<string> {
+  if (ctx.apiKey) return ctx.apiKey.name
+  if (ctx.membership?.displayName) return ctx.membership.displayName
+  const [actor] = await tx
+    .select({ name: users.name, email: users.email })
+    .from(users)
+    .where(eq(users.id, ctx.userId))
+    .limit(1)
+  return actor?.name || actor?.email || 'Unknown user'
+}
+
 const priorities = new Set(['low', 'medium', 'high', 'critical'])
 export const MAINTENANCE_STATUSES = [
   'reported',
@@ -124,15 +139,24 @@ export async function createRoomMaintenanceIssue(
         })),
       )
     }
+    if (!issue) throw new Error('Issue creation failed')
+    await recordAuditInTransaction(tx, ctx, {
+      entityType: 'maintenance_issue',
+      entityId: issue.id,
+      action: 'create',
+      summary: `Reported maintenance issue ${issue.reference}`,
+      after: {
+        status: issue.status,
+        priority: issue.priority,
+        summary: issue.summary,
+        description: issue.description,
+        evidence: photos.length,
+      },
+      metadata: { actorName: await actorName(tx, ctx) },
+    })
     return created
   })
   if (!r) throw new Error('Issue creation failed')
-  await recordAudit(ctx, {
-    entityType: 'maintenance_issue',
-    entityId: r.id,
-    action: 'create',
-    summary: `Reported maintenance issue ${r.reference}`,
-  })
   return r
 }
 export async function updateMaintenanceIssue(
@@ -149,12 +173,10 @@ export async function updateMaintenanceIssue(
     throw new Error('Invalid maintenance status')
   const notes = resolutionNotes.trim()
   if (notes.length > 2_000) throw new Error('Resolution notes are too long')
-  const [current] = await ctx.db((tx) =>
-    tx
+  const r = await ctx.db(async (tx) => {
+    const [current] = await tx
       .select({
-        status: maintenanceIssues.status,
-        completedAt: maintenanceIssues.completedAt,
-        completedByTenantUserId: maintenanceIssues.completedByTenantUserId,
+        issue: maintenanceIssues,
         propertyId: hospitalityBuildings.propertyId,
       })
       .from(maintenanceIssues)
@@ -180,48 +202,71 @@ export async function updateMaintenanceIssue(
         ),
       )
       .where(and(eq(maintenanceIssues.tenantId, ctx.tenantId), eq(maintenanceIssues.id, id)))
-      .limit(1),
-  )
-  if (!current) throw new Error('No maintenance issue exists in this tenant')
-  assertCanAccessProperty(ctx, current.propertyId)
-  if (!canTransitionMaintenanceIssue(current.status, status))
-    throw new Error(`Cannot move maintenance from ${current.status} to ${status}`)
-  if (status === 'assigned' && !assignee) throw new Error('Choose an assignee first')
-  if ((status === 'completed' || status === 'closed') && !notes)
-    throw new Error('Resolution notes are required before completion')
-  if (assignee) {
-    const [u] = await ctx.db((tx) =>
-      tx
+      .for('update', { of: maintenanceIssues })
+      .limit(1)
+    if (!current) throw new Error('No maintenance issue exists in this tenant')
+    assertCanAccessProperty(ctx, current.propertyId)
+    if (!canTransitionMaintenanceIssue(current.issue.status, status))
+      throw new Error(`Cannot move maintenance from ${current.issue.status} to ${status}`)
+    if (status === 'assigned' && !assignee) throw new Error('Choose an assignee first')
+    if ((status === 'completed' || status === 'closed') && !notes)
+      throw new Error('Resolution notes are required before completion')
+    if (assignee) {
+      const [member] = await tx
         .select({ id: tenantUsers.id })
         .from(tenantUsers)
         .where(and(eq(tenantUsers.tenantId, ctx.tenantId), eq(tenantUsers.id, assignee)))
-        .limit(1),
-    )
-    if (!u) throw new Error('Assignee does not belong to this tenant')
-  }
-  const complete = status === 'completed' || status === 'closed'
-  const [r] = await ctx.db((tx) =>
-    tx
+        .limit(1)
+      if (!member) throw new Error('Assignee does not belong to this tenant')
+    }
+    const nameForAssignee = async (memberId: string | null) => {
+      if (!memberId) return null
+      const [member] = await tx
+        .select({ name: tenantUsers.displayName, email: users.email })
+        .from(tenantUsers)
+        .innerJoin(users, eq(users.id, tenantUsers.userId))
+        .where(and(eq(tenantUsers.tenantId, ctx.tenantId), eq(tenantUsers.id, memberId)))
+        .limit(1)
+      return { id: memberId, name: member?.name || member?.email || 'Unavailable' }
+    }
+    const before = {
+      status: current.issue.status,
+      priority: current.issue.priority,
+      assignment: await nameForAssignee(current.issue.assignedToTenantUserId),
+      resolutionNotes: current.issue.resolutionNotes,
+    }
+    const after = {
+      status,
+      priority,
+      assignment: await nameForAssignee(assignee || null),
+      resolutionNotes: notes || null,
+    }
+    const complete = status === 'completed' || status === 'closed'
+    const [updated] = await tx
       .update(maintenanceIssues)
       .set({
         priority,
         status: status as MaintenanceStatus,
         assignedToTenantUserId: assignee || null,
         resolutionNotes: notes || null,
-        completedAt: complete ? (current.completedAt ?? new Date()) : null,
+        completedAt: complete ? (current.issue.completedAt ?? new Date()) : null,
         completedByTenantUserId: complete
-          ? (current.completedByTenantUserId ?? ctx.membership?.id ?? null)
+          ? (current.issue.completedByTenantUserId ?? ctx.membership?.id ?? null)
           : null,
       })
       .where(and(eq(maintenanceIssues.tenantId, ctx.tenantId), eq(maintenanceIssues.id, id)))
-      .returning(),
-  )
-  if (!r) throw new Error('No maintenance issue exists in this tenant')
-  await recordAudit(ctx, {
-    entityType: 'maintenance_issue',
-    entityId: id,
-    action: 'update',
-    summary: `Updated maintenance issue ${r.reference}`,
+      .returning()
+    if (!updated) throw new Error('No maintenance issue exists in this tenant')
+    await recordAuditInTransaction(tx, ctx, {
+      entityType: 'maintenance_issue',
+      entityId: id,
+      action: 'update',
+      summary: `Updated maintenance issue ${updated.reference}`,
+      before,
+      after,
+      metadata: { actorName: await actorName(tx, ctx) },
+    })
+    return updated
   })
   return r
 }
@@ -291,11 +336,14 @@ export async function attachMaintenanceEvidence(
         description: note || null,
       })),
     )
-  })
-  await recordAudit(ctx, {
-    entityType: 'maintenance_issue',
-    entityId: issueId,
-    action: 'update',
-    summary: `Attached ${attachmentIds.length} ${stage.replaceAll('_', ' ')} evidence item(s)`,
+    await recordAuditInTransaction(tx, ctx, {
+      entityType: 'maintenance_issue',
+      entityId: issueId,
+      action: 'update',
+      summary: `Attached ${attachmentIds.length} ${stage.replaceAll('_', ' ')} evidence item(s)`,
+      before: { evidence: null },
+      after: { evidence: { stage, attachmentIds: photos, description: note || null } },
+      metadata: { actorName: await actorName(tx, ctx) },
+    })
   })
 }

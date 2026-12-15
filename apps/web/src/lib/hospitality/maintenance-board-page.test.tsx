@@ -47,7 +47,7 @@ function fixture(visible = true) {
   const queries: { sql: string; params: unknown[] }[] = []
   const dialect = new PgDialect()
   const tx = {
-    select: () => ({
+    select: (fields?: { value?: unknown }) => ({
       from: (table: Parameters<typeof getTableName>[0]) => {
         const rows =
           getTableName(table) === 'maintenance_issues'
@@ -73,17 +73,22 @@ function fixture(visible = true) {
                   },
                 ]
               : []
-            : getTableName(table) === 'tenant_users'
-              ? [{ id: 'member-1', name: 'Engineer', email: 'engineer@example.test' }]
-              : []
+            : getTableName(table) === 'audit_log' && fields?.value
+              ? [{ value: 0 }]
+              : getTableName(table) === 'tenant_users'
+                ? [{ id: 'member-1', name: 'Engineer', email: 'engineer@example.test' }]
+                : []
         const builder = {
           innerJoin: () => builder,
+          leftJoin: () => builder,
           where: (sql: SQL) => {
             queries.push(dialect.sqlToQuery(sql))
             return builder
           },
-          limit: async () => rows,
-          orderBy: async () => rows,
+          limit: () => builder,
+          offset: () => builder,
+          orderBy: () => builder,
+          then: (resolve: (value: unknown[]) => unknown) => Promise.resolve(rows).then(resolve),
         }
         return builder
       },
@@ -91,6 +96,8 @@ function fixture(visible = true) {
   }
   const ctx = {
     tenantId: tenant,
+    locale: 'en-GB',
+    timezone: 'Europe/London',
     isSuperAdmin: false,
     scopes: [{ type: 'tenant' }],
     permissions: new Set(['maintenance.read']),
@@ -103,7 +110,8 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.entitlement.mockResolvedValue(undefined)
 })
-const page = (issueId = id) => IssuePage({ params: Promise.resolve({ issueId }) })
+const page = (issueId = id) =>
+  IssuePage({ params: Promise.resolve({ issueId }), searchParams: Promise.resolve({}) })
 describe('maintenance Board detail', () => {
   it('shows real assignee, resolution and record history to read-only users', async () => {
     fixture()

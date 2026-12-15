@@ -1,4 +1,4 @@
-import { and, count, desc, eq, ilike, isNull, or } from 'drizzle-orm'
+import { and, count, desc, eq, ilike, inArray, isNull, or } from 'drizzle-orm'
 import Link from 'next/link'
 import { Badge, Button, EmptyState, PageHeader } from '@beaconhs/ui'
 import {
@@ -7,6 +7,8 @@ import {
   hospitalityProperties,
   hospitalityRooms,
   maintenanceIssues,
+  auditLog,
+  users,
 } from '@beaconhs/db/schema'
 import { PageContainer } from '@/components/page-layout'
 import { getGeneratedValueTranslations } from '@/i18n/generated.server'
@@ -138,7 +140,37 @@ export default async function MaintenanceQueue({
         ),
       )
       .where(where)
-    return { rows, total: total?.value ?? 0 }
+    const history = rows.length
+      ? await tx
+          .selectDistinctOn([auditLog.entityId], {
+            entityId: auditLog.entityId,
+            occurredAt: auditLog.occurredAt,
+            metadata: auditLog.metadata,
+            actor: users.name,
+          })
+          .from(auditLog)
+          .leftJoin(users, eq(users.id, auditLog.actorUserId))
+          .where(
+            and(
+              eq(auditLog.tenantId, ctx.tenantId),
+              eq(auditLog.entityType, 'maintenance_issue'),
+              inArray(
+                auditLog.entityId,
+                rows.map(({ issue }) => issue.id),
+              ),
+            ),
+          )
+          .orderBy(auditLog.entityId, desc(auditLog.occurredAt), desc(auditLog.id))
+      : []
+    const latest = new Map<string, { name: string; at: Date }>()
+    for (const item of history) {
+      if (item.entityId && !latest.has(item.entityId)) {
+        const name =
+          typeof item.metadata.actorName === 'string' ? item.metadata.actorName : item.actor
+        latest.set(item.entityId, { name: name || 'Unknown', at: item.occurredAt })
+      }
+    }
+    return { rows, latest, total: total?.value ?? 0 }
   })
   const activeIssues = data.rows.filter(
     ({ issue }) => issue.status !== 'completed' && issue.status !== 'closed',
@@ -257,11 +289,13 @@ export default async function MaintenanceQueue({
       {data.rows.length === 0 ? (
         <EmptyState className="mt-4" title={translateValue('No maintenance issues found')} />
       ) : (
-        <div className="mt-4 overflow-hidden rounded-xl border bg-background">
-          <div className="grid grid-cols-[1fr_auto] border-b bg-muted/30 px-4 py-2 text-xs font-medium text-muted-foreground sm:grid-cols-[1fr_12rem_9rem]">
+        <div className="bg-background mt-4 overflow-hidden rounded-xl border">
+          <div className="bg-muted/30 text-muted-foreground grid grid-cols-[1fr_auto] border-b px-4 py-2 text-xs font-medium lg:grid-cols-[minmax(0,1fr)_10rem_8rem_9rem_10rem]">
             <span>{translateValue('Task')}</span>
-            <span className="hidden sm:block">{translateValue('Location')}</span>
+            <span className="hidden lg:block">{translateValue('Location')}</span>
             <span>{translateValue('Status')}</span>
+            <span className="hidden lg:block">{translateValue('Last updated by')}</span>
+            <span className="hidden lg:block">{translateValue('Last updated at')}</span>
           </div>
           <div className="border-b px-4 py-3 text-sm font-semibold">
             {translateValue('Maintenance queue')}
@@ -269,16 +303,63 @@ export default async function MaintenanceQueue({
           {data.rows.map(({ issue, roomCode, roomName, propertyName }) => {
             const complete = issue.status === 'completed' || issue.status === 'closed'
             return (
-              <Link key={issue.id} href={`/hospitality/maintenance/${issue.id}`} className="hover:bg-muted/40 grid grid-cols-[1fr_auto] items-center border-b px-4 py-3 transition-colors last:border-b-0 sm:grid-cols-[1fr_12rem_9rem]">
+              <Link
+                key={issue.id}
+                href={`/hospitality/maintenance/${issue.id}`}
+                className="hover:bg-muted/40 grid grid-cols-[1fr_auto] items-center border-b px-4 py-3 transition-colors last:border-b-0 lg:grid-cols-[minmax(0,1fr)_10rem_8rem_9rem_10rem]"
+              >
                 <span className="flex min-w-0 items-center gap-3">
-                  <span aria-label={complete ? translateValue('Completed') : translateValue('Open')} className={`flex size-5 shrink-0 items-center justify-center rounded-full border text-xs ${complete ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-muted-foreground text-transparent'}`}>✓</span>
+                  <span
+                    aria-label={complete ? translateValue('Completed') : translateValue('Open')}
+                    className={`flex size-5 shrink-0 items-center justify-center rounded-full border text-xs ${complete ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-muted-foreground text-transparent'}`}
+                  >
+                    ✓
+                  </span>
                   <span className="min-w-0">
-                    <span className={`block truncate font-medium ${complete ? 'text-muted-foreground line-through' : ''}`}>{issue.summary}</span>
-                    <span className="text-muted-foreground block truncate text-xs">{issue.reference} · {translateValue(issue.priority)} · {translateValue(issue.source.replaceAll('_', ' '))}</span>
+                    <span
+                      className={`block truncate font-medium ${complete ? 'text-muted-foreground line-through' : ''}`}
+                    >
+                      {issue.summary}
+                    </span>
+                    <span className="text-muted-foreground block truncate text-xs">
+                      {issue.reference} · {translateValue(issue.priority)} ·{' '}
+                      {translateValue(issue.source.replaceAll('_', ' '))}
+                    </span>
+                    <span className="text-muted-foreground block text-xs lg:hidden">
+                      {translateValue('Last updated by')}: {data.latest.get(issue.id)?.name ?? '—'}{' '}
+                      · {translateValue('Last updated at')}:{' '}
+                      {data.latest
+                        .get(issue.id)
+                        ?.at.toLocaleString(ctx.locale, { timeZone: ctx.timezone }) ?? '—'}
+                    </span>
                   </span>
                 </span>
-                <span className="text-muted-foreground hidden truncate text-sm sm:block">{propertyName} · {roomName || `${translateValue('Room')} ${roomCode}`}</span>
-                <span className="ml-3 sm:ml-0"><Badge variant={complete ? 'success' : issue.priority === 'critical' ? 'destructive' : issue.priority === 'high' ? 'warning' : 'secondary'}>{translateValue(issue.status.replaceAll('_', ' '))}</Badge></span>
+                <span className="text-muted-foreground hidden truncate text-sm lg:block">
+                  {propertyName} · {roomName || `${translateValue('Room')} ${roomCode}`}
+                </span>
+                <span className="ml-3 sm:ml-0">
+                  <Badge
+                    variant={
+                      complete
+                        ? 'success'
+                        : issue.priority === 'critical'
+                          ? 'destructive'
+                          : issue.priority === 'high'
+                            ? 'warning'
+                            : 'secondary'
+                    }
+                  >
+                    {translateValue(issue.status.replaceAll('_', ' '))}
+                  </Badge>
+                </span>
+                <span className="hidden truncate text-sm lg:block">
+                  {data.latest.get(issue.id)?.name ?? '—'}
+                </span>
+                <span className="hidden text-sm lg:block">
+                  {data.latest
+                    .get(issue.id)
+                    ?.at.toLocaleString(ctx.locale, { timeZone: ctx.timezone }) ?? '—'}
+                </span>
               </Link>
             )
           })}

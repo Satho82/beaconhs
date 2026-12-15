@@ -11,12 +11,13 @@ on:
         feature/uvanoo-v1.2,
         dev/uvanoo,
         feature/dashboard-operations-centre,
+        feature/maintenance-activity-history,
       ]
   workflow_dispatch:
 
 jobs:
   ci:
-    if: github.ref == 'refs/heads/feature/uvanoo-phase-1-foundation' || github.ref == 'refs/heads/feature/uvanoo-v1.2' || github.ref == 'refs/heads/dev/uvanoo' || github.ref == 'refs/heads/feature/dashboard-operations-centre'
+    if: github.ref == 'refs/heads/feature/uvanoo-phase-1-foundation' || github.ref == 'refs/heads/feature/uvanoo-v1.2' || github.ref == 'refs/heads/dev/uvanoo' || github.ref == 'refs/heads/feature/dashboard-operations-centre' || github.ref == 'refs/heads/feature/maintenance-activity-history'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     services:

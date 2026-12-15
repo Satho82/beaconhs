@@ -295,7 +295,13 @@ export async function submitGuestMaintenanceIssue(
         entityId: issue.id,
         action: 'create',
         summary: `Guest QR report ${issue.reference} received for room ${target.roomCode}`,
-        metadata: { source: 'guest_qr', roomId: target.roomId, evidence: Boolean(prepared) },
+        after: { status: 'reported', priority: input.priority, evidence: Boolean(prepared) },
+        metadata: {
+          source: 'guest_qr',
+          actorName: 'Guest',
+          roomId: target.roomId,
+          evidence: Boolean(prepared),
+        },
       })
       return { reference: issue.reference, discardPrepared: false }
     })

@@ -172,7 +172,7 @@ Room pages also show their maintenance history. All QR and maintenance actions r
 
 ## Review an issue
 
-The queue shows the active property context, or all accessible properties. Each issue card separates the reference and problem from the property and room. Priority and status appear as labelled badges; colour supplements the text. Open an issue to review **Status**, **Priority**, **Assigned to**, location and details. **Resolution and record history** shows saved resolution notes and reported, last-updated and completion timestamps where recorded. These timestamps are not a complete audit timeline. **Evidence** groups files by reported, before-work, after-work and completion stages. Readers can review the saved resolution; staff with update permission can use **Update work** and upload evidence.
+The queue shows the active property context, or all accessible properties. Each issue card separates the reference and problem from the property and room. Priority and status appear as labelled badges; colour supplements the text. Open an issue to review **Status**, **Priority**, **Assigned to**, location and details. **Resolution and record history** shows saved resolution notes and reported, last-updated and completion timestamps where recorded. The queue shows who last updated an issue and when, where this was recorded. Open **Activity History** to see recorded actions, dates, people and available previous and new values. Older activity may have limited details. Search the history or use the page controls to find an entry. **Evidence** groups files by reported, before-work, after-work and completion stages. Readers can review the saved resolution; staff with update permission can use **Update work** and upload evidence.
 `,
   },
   {

@@ -9,4 +9,4 @@ jobs:
   release:
     uses: ./.github/workflows/uvanoo-v1.4-cloud-build.yml
     with:
-      source_sha: 359417f791c0ad13e22dbd734c4f41c5447ad552
+      source_sha: 2291e51e73428ada9c89373e7826d2a8a2a820ce

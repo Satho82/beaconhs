@@ -145,7 +145,7 @@ Your organisation must have the hospitality maintenance module enabled. When it 
 
 1. Open **Hospitality**, choose a property, then open its building, floor, and room.
 2. Under **Guest maintenance QR**, choose **Create room QR**. The QR sheet displays the platform name and the room code.
-3. Choose **View and print QR** and print the Uvanoo room card.
+3. Choose **View and print QR** and print the room card.
 4. Place that card in the matching room. The code is unique and already identifies the property and room.
 5. If a code is copied or misused, choose **Rotate QR**. The old link stops working immediately.
 

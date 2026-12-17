@@ -28,6 +28,7 @@ import { updateMaintenanceIssueAction } from '../../properties/actions'
 import { hospitalityPropertyWhere } from '@/lib/hospitality/property-access'
 import { attachMaintenanceEvidenceAction } from './actions'
 import { DeleteIssueButton } from './delete-issue-button'
+import { UpdateWorkForm } from './update-work-form'
 import { Pagination } from '@/components/pagination'
 import { pickString } from '@/lib/list-params'
 
@@ -242,10 +243,31 @@ export default async function IssuePage({
         )}
       </section>
       {can(ctx, 'maintenance.update') && (
-        <form
+        <UpdateWorkForm
           action={updateMaintenanceIssueAction}
-          className="mt-4 grid gap-4 rounded-lg border p-4 sm:grid-cols-2"
+          missingNotesMessage={translateValue(
+            'Resolution notes are required when marking an issue completed or closed.',
+          )}
+          missingAssigneeMessage={translateValue('Choose an assignee first')}
         >
+          {search.error === 'resolution_required' && (
+            <p
+              role="alert"
+              className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900 sm:col-span-2"
+            >
+              {translateValue(
+                'Resolution notes are required when marking an issue completed or closed.',
+              )}
+            </p>
+          )}
+          {search.error === 'assignee_required' && (
+            <p
+              role="alert"
+              className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900 sm:col-span-2"
+            >
+              {translateValue('Choose an assignee first')}
+            </p>
+          )}
           <h2 className="font-semibold sm:col-span-2">{translateValue('Update work')}</h2>
           <input type="hidden" name="issueId" value={r.id} />
           <Label>
@@ -299,7 +321,7 @@ export default async function IssuePage({
           <Button type="submit" className="sm:col-span-2">
             {translateHospitality('m_0727c17a09623c')}
           </Button>
-        </form>
+        </UpdateWorkForm>
       )}
       <section className="mt-4 space-y-4 rounded-lg border p-4">
         <div>

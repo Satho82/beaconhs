@@ -2,6 +2,7 @@
 import { propertyInputSchema, type PropertyFormState } from '@/lib/hospitality/property-input'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
+import { isUuid } from '@/lib/list-params'
 import { requireRequestContext } from '@/lib/auth'
 import {
   createProperty,
@@ -146,6 +147,18 @@ export async function reportMaintenanceIssueAction(f: FormData) {
 }
 export async function updateMaintenanceIssueAction(f: FormData) {
   const ctx = await requireRequestContext()
+  const issueId = value(f, 'issueId')
+  const status = value(f, 'status')
+  if (
+    isUuid(issueId) &&
+    (status === 'completed' || status === 'closed') &&
+    !value(f, 'resolutionNotes').trim()
+  ) {
+    redirect(`/hospitality/maintenance/${issueId}?error=resolution_required#update-work`)
+  }
+  if (isUuid(issueId) && status === 'assigned' && !value(f, 'assignee')) {
+    redirect(`/hospitality/maintenance/${issueId}?error=assignee_required#update-work`)
+  }
   const r = await updateMaintenanceIssue(
     ctx,
     value(f, 'issueId'),

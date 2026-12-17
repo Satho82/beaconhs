@@ -1,5 +1,6 @@
 import { PropertyBreadcrumbs } from '@/components/hospitality/property-breadcrumbs'
 import { PageContainer } from '@/components/page-layout'
+import { ConfirmButton } from '@/components/confirm-button'
 import { getGeneratedTranslations, getGeneratedValueTranslations } from '@/i18n/generated.server'
 import { isUuid } from '@/lib/list-params'
 import { and, desc, eq, isNull } from 'drizzle-orm'
@@ -20,6 +21,7 @@ import { assertTenantModuleEntitled, loadEnabledModuleKeys } from '@/lib/module-
 import { assertCan, can } from '@beaconhs/tenant'
 import {
   updateRoomAction,
+  setRoomArchivedAction,
   reportMaintenanceIssueAction,
   provisionRoomQrAction,
   rotateRoomQrAction,
@@ -164,6 +166,20 @@ export default async function RoomPage({
               <Input name="roomType" defaultValue={row.roomType ?? ''} />
             </Label>
             <Button type="submit">{translateHospitality('m_1ab9025ed1067c')}</Button>
+          </form>
+          <form action={setRoomArchivedAction} className="mb-4">
+            {Object.entries(p).map(([name, value]) => (
+              <input key={name} type="hidden" name={name} value={value} />
+            ))}
+            <input type="hidden" name="operation" value="archive" />
+            <ConfirmButton
+              variant="destructive"
+              message={translateValue(
+                'Archive this room? It will be removed from active room lists. Its maintenance history will remain available, and you can restore it later.',
+              )}
+            >
+              {translateValue('Archive room')}
+            </ConfirmButton>
           </form>
           {maintenanceEnabled && (
             <section className="uv-surface mb-4 p-4">

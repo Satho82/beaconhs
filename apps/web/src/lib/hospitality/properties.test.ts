@@ -19,6 +19,7 @@ vi.mock('@/lib/module-entitlements/server', () => ({
 
 import {
   archiveProperty,
+  setRoomArchived,
   createBuilding,
   createFloor,
   createProperty,
@@ -61,12 +62,15 @@ function fixture(permissions = ['hospitality.manage', 'hospitality.read']) {
     const query = dialect.sqlToQuery(condition)
     statements.push(query)
     expect(query.sql).toContain('"tenant_id" =')
-    expect(query.sql).toContain('"deleted_at" is null')
+    const restoring = query.sql.includes('"deleted_at" is not null')
+    expect(query.sql).toMatch(/"deleted_at" is (?:not )?null/)
     return (rows.get(getTableName(table)) ?? []).filter(
       (row) =>
         row.tenantId === query.params[0] &&
         (!query.params[1] || row.id === query.params[1]) &&
-        !row.deletedAt,
+        (!query.params[2] ||
+          (row.floorId ?? row.buildingId ?? row.propertyId) === query.params[2]) &&
+        (restoring ? Boolean(row.deletedAt) : !row.deletedAt),
     )
   }
   const tx = {
@@ -363,6 +367,43 @@ const mutations = [
     ancestors: ['floors', 'buildings', 'properties'],
   },
 ]
+describe('room archive and restore', () => {
+  it('archives and restores a room while retaining its record and auditing both operations', async () => {
+    const f = hierarchy()
+    const archived = await setRoomArchived(f.ctx, FLOOR, ROOM, true)
+    expect(archived.deletedAt).toBeInstanceOf(Date)
+    expect(f.rows.get('hospitality_rooms')).toHaveLength(1)
+    expect(mocks.transactionAudit).toHaveBeenCalledWith(
+      f.tx,
+      f.ctx,
+      expect.objectContaining({ action: 'archive', entityId: ROOM }),
+    )
+    const restored = await setRoomArchived(f.ctx, FLOOR, ROOM, false)
+    expect(restored.deletedAt).toBeNull()
+    expect(mocks.transactionAudit).toHaveBeenCalledWith(
+      f.tx,
+      f.ctx,
+      expect.objectContaining({ action: 'restore', entityId: ROOM }),
+    )
+  })
+  it('rejects archive without property management rights', async () => {
+    const f = hierarchy()
+    f.ctx.permissions = new Set(['hospitality.read'])
+    await expect(setRoomArchived(f.ctx, FLOOR, ROOM, true)).rejects.toThrow()
+    expect(f.db).not.toHaveBeenCalled()
+  })
+  it('rejects another tenant or an inaccessible property', async () => {
+    const other = hierarchy()
+    other.rows.get('hospitality_rooms')![0]!.tenantId = OTHER_TENANT
+    await expect(setRoomArchived(other.ctx, FLOOR, ROOM, true)).rejects.toThrow('No room')
+    const scoped = hierarchy()
+    scoped.ctx.scopes = [
+      { type: 'properties', propertyIds: ['20000000-0000-4000-8000-000000000099'] },
+    ]
+    await expect(setRoomArchived(scoped.ctx, FLOOR, ROOM, true)).rejects.toThrow()
+    expect(scoped.rows.get('hospitality_rooms')![0]!.deletedAt).toBeNull()
+  })
+})
 describe('hierarchy ancestor integrity', () => {
   for (const mutation of mutations) {
     for (const ancestor of mutation.ancestors) {

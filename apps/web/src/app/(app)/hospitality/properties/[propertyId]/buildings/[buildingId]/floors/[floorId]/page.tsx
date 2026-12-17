@@ -1,11 +1,12 @@
 import { PropertyBreadcrumbs } from '@/components/hospitality/property-breadcrumbs'
 import { PageContainer } from '@/components/page-layout'
+import { ConfirmButton } from '@/components/confirm-button'
 import { SearchInput } from '@/components/search-input'
 import { FilterChips } from '@/components/filter-bar'
 import { Pagination } from '@/components/pagination'
 import { getGeneratedValueTranslations, getGeneratedTranslations } from '@/i18n/generated.server'
 import { isUuid, parseListParams, pickString } from '@/lib/list-params'
-import { and, asc, count, eq, ilike, isNull, or } from 'drizzle-orm'
+import { and, asc, count, eq, ilike, isNotNull, isNull, or } from 'drizzle-orm'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { Button, EmptyState, Input, Label, PageHeader } from '@beaconhs/ui'
@@ -20,7 +21,7 @@ import { assertCanAccessProperty } from '@/lib/hospitality/property-access'
 import { assertTenantModuleEntitled } from '@/lib/module-entitlements/server'
 import { assertCan } from '@beaconhs/tenant'
 import { can } from '@beaconhs/tenant'
-import { createRoomAction, updateFloorAction } from '../../../../../actions'
+import { createRoomAction, updateFloorAction, setRoomArchivedAction } from '../../../../../actions'
 export default async function FloorPage({
   params,
   searchParams,
@@ -106,6 +107,24 @@ export default async function FloorPage({
       propertyName: result?.propertyName,
       buildingName: result?.buildingName,
       total: total?.value ?? 0,
+      archivedRooms:
+        floor && can(ctx, 'hospitality.manage')
+          ? await tx
+              .select({
+                id: hospitalityRooms.id,
+                code: hospitalityRooms.code,
+                name: hospitalityRooms.name,
+              })
+              .from(hospitalityRooms)
+              .where(
+                and(
+                  eq(hospitalityRooms.tenantId, ctx.tenantId),
+                  eq(hospitalityRooms.floorId, floorId),
+                  isNotNull(hospitalityRooms.deletedAt),
+                ),
+              )
+              .orderBy(asc(hospitalityRooms.code))
+          : [],
       rooms: floor
         ? await tx
             .select()
@@ -208,6 +227,38 @@ export default async function FloorPage({
             list.q || status || d.total > 0 ? undefined : translateHospitality('m_1e51f2e9c75d2e')
           }
         />
+      )}
+      {manage && d.archivedRooms.length > 0 && (
+        <section className="uv-surface mt-5 space-y-3 p-5">
+          <h2 className="font-semibold">{translateValue('Archived rooms')}</h2>
+          <p className="text-muted-foreground text-sm">
+            {translateValue('Restore a room to return it to the active room list.')}
+          </p>
+          {d.archivedRooms.map((room) => (
+            <div
+              key={room.id}
+              className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"
+            >
+              <span>
+                {room.code}
+                {room.name ? ` · ${room.name}` : ''}
+              </span>
+              <form action={setRoomArchivedAction}>
+                {Object.entries({ propertyId, buildingId, floorId, roomId: room.id }).map(
+                  ([name, value]) => (
+                    <input key={name} type="hidden" name={name} value={value} />
+                  ),
+                )}
+                <input type="hidden" name="operation" value="restore" />
+                <ConfirmButton
+                  message={translateValue('Restore this room to the active room list?')}
+                >
+                  {translateValue('Restore room')}
+                </ConfirmButton>
+              </form>
+            </div>
+          ))}
+        </section>
       )}
       <Pagination
         basePath={basePath}

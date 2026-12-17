@@ -49,7 +49,6 @@ export default async function MaintenanceQueue({
   const where = and(
     eq(maintenanceIssues.tenantId, ctx.tenantId),
     isNull(maintenanceIssues.deletedAt),
-    isNull(hospitalityRooms.deletedAt),
     isNull(hospitalityFloors.deletedAt),
     isNull(hospitalityBuildings.deletedAt),
     isNull(hospitalityProperties.deletedAt),

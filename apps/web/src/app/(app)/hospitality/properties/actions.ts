@@ -10,6 +10,7 @@ import {
   createFloor,
   createRoom,
   archiveProperty,
+  setRoomArchived,
 } from '@/lib/hospitality/properties'
 import { updateBuilding } from '@/lib/hospitality/properties'
 import { updateFloor } from '@/lib/hospitality/properties'
@@ -119,6 +120,24 @@ export async function updateRoomAction(f: FormData) {
   redirect(
     `/hospitality/properties/${value(f, 'propertyId')}/buildings/${value(f, 'buildingId')}/floors/${r.floorId}/rooms/${r.id}`,
   )
+}
+export async function setRoomArchivedAction(f: FormData) {
+  const ctx = await requireRequestContext()
+  const propertyId = value(f, 'propertyId')
+  const buildingId = value(f, 'buildingId')
+  const floorId = value(f, 'floorId')
+  const roomId = value(f, 'roomId')
+  const operation = value(f, 'operation')
+  if (
+    ![propertyId, buildingId, floorId, roomId].every(isUuid) ||
+    !['archive', 'restore'].includes(operation)
+  ) {
+    throw new Error('Invalid room identifier.')
+  }
+  await setRoomArchived(ctx, floorId, roomId, operation === 'archive')
+  revalidatePath('/hospitality/maintenance')
+  revalidatePath('/dashboard')
+  redirect(`/hospitality/properties/${propertyId}/buildings/${buildingId}/floors/${floorId}`)
 }
 export async function reportMaintenanceIssueAction(f: FormData) {
   const ctx = await requireRequestContext()

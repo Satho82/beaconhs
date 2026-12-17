@@ -1,6 +1,6 @@
 import { propertyInputSchema } from './property-input'
 import { isUuid, parseListParams } from '../list-params'
-import { and, asc, desc, count, eq, ilike, isNull, or } from 'drizzle-orm'
+import { and, asc, desc, count, eq, ilike, isNotNull, isNull, or } from 'drizzle-orm'
 import { assertCan, assignedPropertyIds, type RequestContext } from '@beaconhs/tenant'
 import {
   hospitalityBuildings,
@@ -314,6 +314,39 @@ export async function updateRoom(
       summary: `Updated room ${row.code}`,
     })
     return row
+  })
+}
+export async function setRoomArchived(
+  ctx: RequestContext,
+  floorId: string,
+  roomId: string,
+  archived: boolean,
+) {
+  await gate(ctx, true)
+  if (!isUuid(floorId)) throw new Error('Invalid floor identifier.')
+  if (!isUuid(roomId)) throw new Error('Invalid room identifier.')
+  return ctx.db(async (tx) => {
+    await requireParent(tx, ctx, hospitalityFloors, floorId, 'floor')
+    const [room] = await tx
+      .update(hospitalityRooms)
+      .set({ deletedAt: archived ? new Date() : null })
+      .where(
+        and(
+          eq(hospitalityRooms.tenantId, ctx.tenantId),
+          eq(hospitalityRooms.id, roomId),
+          eq(hospitalityRooms.floorId, floorId),
+          archived ? isNull(hospitalityRooms.deletedAt) : isNotNull(hospitalityRooms.deletedAt),
+        ),
+      )
+      .returning()
+    if (!room) throw new Error('No room exists for this floor')
+    await recordAuditInTransaction(tx, ctx, {
+      entityType: 'hospitality_room',
+      entityId: room.id,
+      action: archived ? 'archive' : 'restore',
+      summary: archived ? `Archived room ${room.code}` : `Restored room ${room.code}`,
+    })
+    return room
   })
 }
 export async function archiveProperty(ctx: RequestContext, id: string) {

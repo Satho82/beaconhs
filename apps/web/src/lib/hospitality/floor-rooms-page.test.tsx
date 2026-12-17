@@ -33,6 +33,7 @@ vi.mock('@/app/(app)/hospitality/properties/actions', () => ({
   createRoomAction: vi.fn(),
   updateFloorAction: vi.fn(),
   updateRoomAction: vi.fn(),
+  setRoomArchivedAction: vi.fn(),
   reportMaintenanceIssueAction: vi.fn(),
   provisionRoomQrAction: vi.fn(),
   rotateRoomQrAction: vi.fn(),
@@ -53,7 +54,13 @@ function nodes(value: ReactNode): { type: unknown; props: Record<string, any> }[
     return [{ type: child.type, props: child.props }, ...nodes(child.props.children)]
   })
 }
-function fixture({ visible = true, manage = true, total = 31, room = true } = {}) {
+function fixture({
+  visible = true,
+  manage = true,
+  total = 31,
+  room = true,
+  archived = false,
+} = {}) {
   const queries: { sql: string; params: unknown[] }[] = []
   const joins: { sql: string; params: unknown[] }[] = []
   const order: string[][] = []
@@ -74,7 +81,12 @@ function fixture({ visible = true, manage = true, total = 31, room = true } = {}
                 limit: async () =>
                   visible ? [{ floor: { id: floorId, name: 'First floor', code: 'F1' } }] : [],
               }
-            if (fields) return Promise.resolve([{ value: total }])
+            if (fields && 'value' in (fields as object)) return Promise.resolve([{ value: total }])
+            if (fields)
+              return {
+                orderBy: async () =>
+                  archived ? [{ id: roomId, code: '101', name: 'Garden suite' }] : [],
+              }
             return {
               orderBy: (...columns: SQL[]) => {
                 order.push(columns.map((column) => dialect.sqlToQuery(column).sql))
@@ -133,8 +145,9 @@ describe('floor room and apartment browsing', () => {
     const rendered = nodes(
       await page({ q: 'apartment', status: 'available', page: '2', perPage: '10' }),
     )
-    expect(f.queries).toHaveLength(3)
-    expect(f.queries[1]).toEqual(f.queries[2])
+    expect(f.queries).toHaveLength(4)
+    expect(f.queries[1]).toEqual(f.queries[3])
+    expect(f.queries[2]?.sql).toContain('"deleted_at" is not null')
     expect(f.queries[1]?.params).toEqual([
       tenant,
       floorId,
@@ -161,6 +174,18 @@ describe('floor room and apartment browsing', () => {
     })
     expect(rendered.find((n) => n.type === 'a')?.props.href).toBe(`${basePath}/rooms/${roomId}`)
     expect(rendered.some((n) => n.type === 'search-control')).toBe(true)
+  })
+  it('shows a restore action for an archived room only to property managers', async () => {
+    fixture({ archived: true })
+    const managerView = nodes(await page())
+    expect(managerView.some((n) => n.type === 'h2' && n.props.children === 'Archived rooms')).toBe(
+      true,
+    )
+    fixture({ archived: true, manage: false })
+    const readOnlyView = nodes(await page())
+    expect(readOnlyView.some((n) => n.type === 'h2' && n.props.children === 'Archived rooms')).toBe(
+      false,
+    )
   })
   it('checks the complete active hierarchy with tenant-bound joins', async () => {
     const f = fixture({ visible: false })

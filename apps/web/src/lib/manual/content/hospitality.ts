@@ -108,7 +108,7 @@ Each new assessment keeps its own matrix snapshot. Changing tenant settings does
 
 Your organisation must have the properties module enabled and you need hospitality management permission. Property access may be limited to one or several hotels by your administrator. Property lists, rooms, maintenance records, and changes are restricted to those assigned hotels. Only a management-company administrator with access to all properties can create a new property.
 
-1. Open **Properties**, then **Add property**.
+1. Open **Properties** in the sidebar, then choose **Add property**.
 2. Enter **Property name**, **Property code**, and **Timezone**. Use an IANA timezone such as Europe/London.
 3. Choose **Create property**. The new property opens so you can add its buildings, floors, and rooms.
 4. To archive a property, open its page and find **Property management**.

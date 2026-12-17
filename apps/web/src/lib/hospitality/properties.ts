@@ -343,7 +343,7 @@ export async function setRoomArchived(
     await recordAuditInTransaction(tx, ctx, {
       entityType: 'hospitality_room',
       entityId: room.id,
-      action: archived ? 'archive' : 'restore',
+      action: archived ? 'archive' : 'update',
       summary: archived ? `Archived room ${room.code}` : `Restored room ${room.code}`,
     })
     return room

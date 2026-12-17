@@ -383,7 +383,7 @@ describe('room archive and restore', () => {
     expect(mocks.transactionAudit).toHaveBeenCalledWith(
       f.tx,
       f.ctx,
-      expect.objectContaining({ action: 'restore', entityId: ROOM }),
+      expect.objectContaining({ action: 'update', entityId: ROOM, summary: 'Restored room 101' }),
     )
   })
   it('rejects archive without property management rights', async () => {

@@ -4,6 +4,7 @@ import type { ModuleKey } from '@/lib/module-entitlements/catalogue'
 /** G03 order. Empty/unimplemented groups remain in the ledger, never as dead links. */
 export const APPROVED_APPLICATION_GROUPS = [
   'Dashboard',
+  'Properties',
   'Daily Hotel',
   'Diary & Tasks',
   'Maintenance',
@@ -610,6 +611,10 @@ const PRESENTATION: Record<string, { iconKey: string; colour: SidebarNavItem['co
     iconKey: 'gauge',
     colour: 'blue',
   },
+  Properties: {
+    iconKey: 'building',
+    colour: 'blue',
+  },
   'Daily Hotel': {
     iconKey: 'building',
     colour: 'blue',
@@ -688,7 +693,7 @@ function destinationParent(item: SidebarNavItem): (typeof APPROVED_APPLICATION_G
   if (item.approvedParent) return item.approvedParent
   const path = item.href.split(/[?#]/, 1)[0]!
   const owners: readonly [string, (typeof APPROVED_APPLICATION_GROUPS)[number]][] = [
-    ['/hospitality/properties', 'Diary & Tasks'],
+    ['/hospitality/properties', 'Properties'],
     ['/hospitality/maintenance', 'Maintenance'],
     ['/hospitality/risk', 'Risk'],
     ['/hospitality/handover', 'Handover'],
@@ -815,6 +820,15 @@ export function approvedNavigation(
             ]
           : []),
         ...custom,
+      ]
+    }
+    if (group === 'Properties') {
+      const properties = children.find((child) => child.href === '/hospitality/properties')
+      return [
+        ...(properties
+          ? [{ ...properties, moduleKey: group, label: group, ...PRESENTATION[group] }]
+          : []),
+        ...children.filter((child) => child !== properties),
       ]
     }
     if (!children.length) return []

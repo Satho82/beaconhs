@@ -164,9 +164,9 @@ Guests do not need a staff account. They scan the code, choose an issue type and
 2. Search by reference, issue, room, or property. Use **Status** to filter the queue.
 3. If you have export permission, choose **Export CSV** to download the matching issues for your accessible properties.
 4. Open an issue to see its location, source, details, and any consented guest contact information.
-4. Move the issue through **reported**, **acknowledged**, **assigned**, **in progress**, **awaiting parts**, **completed**, and **closed**.
-5. An assigned issue needs an assignee. An issue may be marked completed directly when the work is done; completing or closing it requires resolution notes.
-6. Completed issues can return to **in progress** when more work is needed. Closed issues cannot be reopened.
+5. Move the issue through **reported**, **acknowledged**, **assigned**, **in progress**, **awaiting parts**, **completed**, and **closed**.
+6. An assigned issue needs an assignee. An issue may be marked completed directly when the work is done; completing or closing it requires resolution notes.
+7. Completed issues can return to **in progress** when more work is needed. Closed issues cannot be reopened.
 
 Users with the Delete maintenance issues permission can delete an issue from its detail page after confirming. Deleted issues are removed from the queue; the record and audit trail are retained. Give this permission only to the roles that should have it.
 

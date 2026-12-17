@@ -18,9 +18,7 @@ describe('maintenance update validation', () => {
           missingNotesMessage="Add resolution notes"
           missingAssigneeMessage="Choose an assignee"
         >
-          <select name="status" defaultValue="completed">
-            <option value="completed">Completed</option>
-          </select>
+          <input type="hidden" name="status" value="completed" />
           <textarea name="resolutionNotes" />
           <button type="submit">Save</button>
         </UpdateWorkForm>,

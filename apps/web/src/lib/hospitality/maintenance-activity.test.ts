@@ -74,6 +74,27 @@ describe('maintenance activity writes', () => {
     )
   })
 
+  it('completes a newly reported job and records the resolution', async () => {
+    const f = fixture()
+    await updateMaintenanceIssue(f.ctx, 'issue', 'high', 'completed', 'Repaired')
+    expect(f.persisted()).toMatchObject({ status: 'completed', resolutionNotes: 'Repaired' })
+    expect(audit).toHaveBeenCalledWith(
+      f.tx,
+      f.ctx,
+      expect.objectContaining({
+        after: expect.objectContaining({ status: 'completed', resolutionNotes: 'Repaired' }),
+      }),
+    )
+  })
+
+  it('requires resolution notes before completion', async () => {
+    const f = fixture()
+    await expect(updateMaintenanceIssue(f.ctx, 'issue', 'high', 'completed', '')).rejects.toThrow(
+      'Resolution notes',
+    )
+    expect(f.persisted().status).toBe('reported')
+  })
+
   it('propagates audit failure so the transaction rolls back the job change', async () => {
     const f = fixture()
     audit.mockRejectedValueOnce(new Error('audit unavailable'))

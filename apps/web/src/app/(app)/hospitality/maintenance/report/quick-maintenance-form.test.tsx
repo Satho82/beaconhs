@@ -54,6 +54,20 @@ describe('Front Office maintenance presentation', () => {
     expect(payload.get('priority')).toBe('medium')
     expect(payload.get('title')).toBe('AC not working in Room 304')
   })
+  it('submits the selected category and priority', async () => {
+    await act(() =>
+      root.render(<QuickMaintenanceForm properties={[properties[0]!]} rooms={rooms} />),
+    )
+    const category = host.querySelector<HTMLInputElement>(
+      'input[name="category"][value="Plumbing"]',
+    )!
+    const priority = host.querySelector<HTMLInputElement>('input[name="priority"][value="high"]')!
+    category.click()
+    priority.click()
+    const payload = new FormData(host.querySelector('form')!)
+    expect(payload.get('category')).toBe('Plumbing')
+    expect(payload.get('priority')).toBe('high')
+  })
   it('requires a property and only offers its rooms after selection', async () => {
     await act(() => root.render(<QuickMaintenanceForm properties={properties} rooms={rooms} />))
     const room = host.querySelector<HTMLSelectElement>('[name="roomId"]')!

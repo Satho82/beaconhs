@@ -41,3 +41,10 @@ export function isNavModuleEntitled(
 export function moduleEntitlementForNav(moduleKey: string): ModuleKey | undefined {
   return NAV_MODULE_ENTITLEMENTS[moduleKey]
 }
+
+export function isPinnedFormEntitled(
+  key: string | null,
+  entitledModules: ReadonlySet<ModuleKey>,
+): boolean {
+  return key !== 'toolbox-talk' || entitledModules.has('core.training')
+}

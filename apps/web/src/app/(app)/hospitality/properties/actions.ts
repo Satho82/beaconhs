@@ -121,11 +121,23 @@ export async function updateRoomAction(f: FormData) {
 }
 export async function reportMaintenanceIssueAction(f: FormData) {
   const ctx = await requireRequestContext()
+  const category = value(f, 'category')
+  const categories = [
+    'Plumbing',
+    'Electrical',
+    'Heating & cooling',
+    'Furniture',
+    'Appliances',
+    'Other',
+  ]
+  if (category && !categories.includes(category)) throw new Error('Invalid maintenance category')
+  const details = value(f, 'description')
+  const description = category ? `Category: ${category}${details ? `\n\n${details}` : ''}` : details
   const r = await createRoomMaintenanceIssue(
     ctx,
     value(f, 'roomId'),
     value(f, 'title'),
-    value(f, 'description'),
+    description,
     value(f, 'priority'),
     value(f, 'source') === 'front_office' ? 'front_office' : 'staff',
     f.getAll('attachmentId').map(String),

@@ -116,6 +116,7 @@ describe('production cutover migration integrity', () => {
       '0065_handover_operational_metrics.sql',
       '0066_person_group_role_assignments.sql',
       '0067_platform_error_log.sql',
+      '0068_maintenance_soft_delete.sql',
     ])
 
     const journal = JSON.parse(readFileSync(new URL('_journal.json', metaFolder), 'utf8')) as {
@@ -189,6 +190,7 @@ describe('production cutover migration integrity', () => {
       { idx: 64, tag: '0065_handover_operational_metrics' },
       { idx: 65, tag: '0066_person_group_role_assignments' },
       { idx: 66, tag: '0067_platform_error_log' },
+      { idx: 67, tag: '0068_maintenance_soft_delete' },
     ])
     for (let index = 1; index < journal.entries.length; index++) {
       expect(journal.entries[index]!.when).toBeGreaterThan(journal.entries[index - 1]!.when)

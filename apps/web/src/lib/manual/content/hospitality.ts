@@ -155,17 +155,20 @@ Guests do not need a staff account. They scan the code, choose an issue type and
 
 1. Open **Maintenance queue** in the left menu, then choose **+ Report maintenance issue**.
 2. If you work at one hotel, that property is selected automatically and its name appears above the room field. Portfolio users choose only from their assigned properties.
-3. Choose the room or location, describe the problem, select a priority when needed, then submit.
+3. Choose the room or location, select a category if helpful, describe the problem, select a priority when needed, then submit.
 4. The report enters the same maintenance queue used by guest QR and engineering reports. Front Office does not need to assign a contractor, create a work order, or enter resolution details.
 
 ## Work the maintenance queue
 
 1. Open **Maintenance queue** in the left menu.
 2. Search by reference, issue, room, or property. Use **Status** to filter the queue.
-3. Open an issue to see its location, source, details, and any consented guest contact information.
+3. If you have export permission, choose **Export CSV** to download the matching issues for your accessible properties.
+4. Open an issue to see its location, source, details, and any consented guest contact information.
 4. Move the issue through **reported**, **acknowledged**, **assigned**, **in progress**, **awaiting parts**, **completed**, and **closed**.
-5. An assigned issue needs an assignee. Completing or closing an issue requires resolution notes.
+5. An assigned issue needs an assignee. An issue may be marked completed directly when the work is done; completing or closing it requires resolution notes.
 6. Completed issues can return to **in progress** when more work is needed. Closed issues cannot be reopened.
+
+Users with the Delete maintenance issues permission can delete an issue from its detail page after confirming. Deleted issues are removed from the queue; the record and audit trail are retained. Give this permission only to the roles that should have it.
 
 Room pages also show their maintenance history. All QR and maintenance actions remain within the current organisation and respect the customer module settings.
 

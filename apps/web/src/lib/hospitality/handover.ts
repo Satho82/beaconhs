@@ -201,6 +201,7 @@ async function assertMaintenanceForProperty(
     .where(
       and(
         eq(maintenanceIssues.tenantId, tenantId),
+        isNull(maintenanceIssues.deletedAt),
         eq(maintenanceIssues.id, issueId),
         eq(hospitalityBuildings.propertyId, propertyId),
       ),
@@ -692,6 +693,7 @@ export async function handoverFormOptions(ctx: RequestContext, propertyIds: stri
       .where(
         and(
           eq(maintenanceIssues.tenantId, ctx.tenantId),
+          isNull(maintenanceIssues.deletedAt),
           inArray(hospitalityBuildings.propertyId, propertyIds),
         ),
       )

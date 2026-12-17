@@ -112,6 +112,7 @@ export default async function RoomPage({
               .where(
                 and(
                   eq(maintenanceIssues.tenantId, ctx.tenantId),
+                  isNull(maintenanceIssues.deletedAt),
                   eq(maintenanceIssues.roomId, p.roomId),
                 ),
               )

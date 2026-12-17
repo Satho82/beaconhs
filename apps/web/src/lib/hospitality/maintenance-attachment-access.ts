@@ -1,4 +1,4 @@
-import { and, count, eq, inArray } from 'drizzle-orm'
+import { and, count, eq, inArray, isNull } from 'drizzle-orm'
 import { db, withSuperAdmin } from '@beaconhs/db'
 import { maintenanceIssueAttachments, maintenanceIssues } from '@beaconhs/db/schema'
 import type { RequestContext } from '@beaconhs/tenant'
@@ -26,7 +26,11 @@ export async function canReadMaintenanceAttachment(ctx: RequestContext, attachme
       .select({ value: count() })
       .from(maintenanceIssues)
       .where(
-        and(eq(maintenanceIssues.tenantId, ctx.tenantId), inArray(maintenanceIssues.id, parentIds)),
+        and(
+          eq(maintenanceIssues.tenantId, ctx.tenantId),
+          inArray(maintenanceIssues.id, parentIds),
+          isNull(maintenanceIssues.deletedAt),
+        ),
       )
     return Number(row?.value) === parentIds.length
   })

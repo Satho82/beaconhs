@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isNavModuleEntitled, moduleEntitlementForNav } from './entitlements'
+import { isNavModuleEntitled, moduleEntitlementForNav, isPinnedFormEntitled } from './entitlements'
 import { NAV_MODULES } from './registry'
 
 describe('module entitlement navigation filter', () => {
@@ -34,6 +34,12 @@ describe('module entitlement navigation filter', () => {
   it('does not restore hospitality from a tenant navigation preference when its module is disabled', () => {
     expect(isNavModuleEntitled('hospitality', new Set())).toBe(false)
     expect(isNavModuleEntitled('hospitality', new Set(['hospitality.properties']))).toBe(true)
+  })
+
+  it('hides the Training toolbox pin while Training is disabled', () => {
+    expect(isPinnedFormEntitled('toolbox-talk', new Set(['hospitality.maintenance']))).toBe(false)
+    expect(isPinnedFormEntitled('toolbox-talk', new Set(['core.training']))).toBe(true)
+    expect(isPinnedFormEntitled('other-form', new Set())).toBe(true)
   })
 
   it('maps every sidebar entry to a platform-controlled entitlement', () => {

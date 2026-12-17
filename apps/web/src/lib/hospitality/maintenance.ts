@@ -43,15 +43,15 @@ export const MAINTENANCE_STATUSES = [
 export type MaintenanceStatus = (typeof MAINTENANCE_STATUSES)[number]
 
 const transitions: Record<string, readonly MaintenanceStatus[]> = {
-  reported: ['acknowledged', 'assigned', 'cancelled'],
-  acknowledged: ['assigned', 'in_progress', 'cancelled'],
+  reported: ['acknowledged', 'assigned', 'completed', 'cancelled'],
+  acknowledged: ['assigned', 'in_progress', 'completed', 'cancelled'],
   assigned: ['in_progress', 'awaiting_parts', 'completed', 'cancelled'],
   in_progress: ['awaiting_parts', 'completed', 'cancelled'],
   awaiting_parts: ['in_progress', 'completed', 'cancelled'],
   completed: ['closed', 'in_progress'],
   closed: [],
   cancelled: ['reported'],
-  triaged: ['assigned', 'in_progress', 'cancelled'],
+  triaged: ['assigned', 'in_progress', 'completed', 'cancelled'],
   work_ordered: ['assigned', 'in_progress', 'completed', 'cancelled'],
 }
 
@@ -201,7 +201,13 @@ export async function updateMaintenanceIssue(
           eq(hospitalityBuildings.id, hospitalityFloors.buildingId),
         ),
       )
-      .where(and(eq(maintenanceIssues.tenantId, ctx.tenantId), eq(maintenanceIssues.id, id)))
+      .where(
+        and(
+          eq(maintenanceIssues.tenantId, ctx.tenantId),
+          eq(maintenanceIssues.id, id),
+          isNull(maintenanceIssues.deletedAt),
+        ),
+      )
       .for('update', { of: maintenanceIssues })
       .limit(1)
     if (!current) throw new Error('No maintenance issue exists in this tenant')
@@ -254,7 +260,13 @@ export async function updateMaintenanceIssue(
           ? (current.issue.completedByTenantUserId ?? ctx.membership?.id ?? null)
           : null,
       })
-      .where(and(eq(maintenanceIssues.tenantId, ctx.tenantId), eq(maintenanceIssues.id, id)))
+      .where(
+        and(
+          eq(maintenanceIssues.tenantId, ctx.tenantId),
+          eq(maintenanceIssues.id, id),
+          isNull(maintenanceIssues.deletedAt),
+        ),
+      )
       .returning()
     if (!updated) throw new Error('No maintenance issue exists in this tenant')
     await recordAuditInTransaction(tx, ctx, {
@@ -317,7 +329,13 @@ export async function attachMaintenanceEvidence(
           eq(hospitalityBuildings.id, hospitalityFloors.buildingId),
         ),
       )
-      .where(and(eq(maintenanceIssues.tenantId, ctx.tenantId), eq(maintenanceIssues.id, issueId)))
+      .where(
+        and(
+          eq(maintenanceIssues.tenantId, ctx.tenantId),
+          eq(maintenanceIssues.id, issueId),
+          isNull(maintenanceIssues.deletedAt),
+        ),
+      )
       .limit(1),
   )
   if (!issue) throw new Error('No maintenance issue exists in this tenant')
@@ -345,5 +363,72 @@ export async function attachMaintenanceEvidence(
       after: { evidence: { stage, attachmentIds: photos, description: note || null } },
       metadata: { actorName: await actorName(tx, ctx) },
     })
+  })
+}
+
+export async function deleteMaintenanceIssue(ctx: RequestContext, id: string) {
+  await assertTenantModuleEntitled(ctx, 'hospitality.maintenance')
+  assertCan(ctx, 'maintenance.delete')
+  return ctx.db(async (tx) => {
+    const [current] = await tx
+      .select({ issue: maintenanceIssues, propertyId: hospitalityBuildings.propertyId })
+      .from(maintenanceIssues)
+      .innerJoin(
+        hospitalityRooms,
+        and(
+          eq(hospitalityRooms.tenantId, maintenanceIssues.tenantId),
+          eq(hospitalityRooms.id, maintenanceIssues.roomId),
+        ),
+      )
+      .innerJoin(
+        hospitalityFloors,
+        and(
+          eq(hospitalityFloors.tenantId, hospitalityRooms.tenantId),
+          eq(hospitalityFloors.id, hospitalityRooms.floorId),
+        ),
+      )
+      .innerJoin(
+        hospitalityBuildings,
+        and(
+          eq(hospitalityBuildings.tenantId, hospitalityFloors.tenantId),
+          eq(hospitalityBuildings.id, hospitalityFloors.buildingId),
+        ),
+      )
+      .where(
+        and(
+          eq(maintenanceIssues.tenantId, ctx.tenantId),
+          eq(maintenanceIssues.id, id),
+          isNull(maintenanceIssues.deletedAt),
+        ),
+      )
+      .for('update', { of: maintenanceIssues })
+      .limit(1)
+    if (!current) throw new Error('No maintenance issue exists in this tenant')
+    assertCanAccessProperty(ctx, current.propertyId)
+    const [deleted] = await tx
+      .update(maintenanceIssues)
+      .set({ deletedAt: new Date() })
+      .where(
+        and(
+          eq(maintenanceIssues.tenantId, ctx.tenantId),
+          eq(maintenanceIssues.id, id),
+          isNull(maintenanceIssues.deletedAt),
+        ),
+      )
+      .returning()
+    if (!deleted) throw new Error('No maintenance issue exists in this tenant')
+    await recordAuditInTransaction(tx, ctx, {
+      entityType: 'maintenance_issue',
+      entityId: id,
+      action: 'delete',
+      summary: `Deleted maintenance issue ${current.issue.reference}`,
+      before: {
+        status: current.issue.status,
+        priority: current.issue.priority,
+        summary: current.issue.summary,
+      },
+      metadata: { actorName: await actorName(tx, ctx), propertyId: current.propertyId },
+    })
+    return deleted
   })
 }

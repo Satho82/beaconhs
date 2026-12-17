@@ -470,6 +470,13 @@
       "when": 1792589700000,
       "tag": "0067_platform_error_log",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1792680000000,
+      "tag": "0068_maintenance_soft_delete",
+      "breakpoints": true
     }
   ]
 }

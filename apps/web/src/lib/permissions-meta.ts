@@ -14,6 +14,7 @@ const GROUP_LABELS: Record<string, string> = {
   inspections: 'Inspections',
   hazid: 'Hazard assessments',
   training: 'Training',
+  maintenance: 'Maintenance',
   equipment: 'Equipment',
   ppe: 'PPE',
   documents: 'Documents',
@@ -77,6 +78,7 @@ const PERMISSION_LABELS: Record<string, string> = {
   'training.record.create': 'Record training',
   'training.matrix.manage': 'Manage training matrix',
 
+  'maintenance.delete': 'Delete maintenance issues',
   'equipment.read.all': 'View all equipment',
   'equipment.read.site': 'View site equipment',
   'equipment.manage': 'Manage equipment',

@@ -86,12 +86,10 @@ export default async function ReportMaintenancePage() {
   })
 
   return (
-    <PageContainer className="max-w-3xl">
+    <PageContainer className="max-w-5xl">
       <PageHeader
-        title={t('Report maintenance issue')}
-        description={t(
-          'Tell Engineering what is broken. Assignment and work-order details can be added later.',
-        )}
+        title={t('Report a maintenance issue')}
+        description={t('Let’s get it sorted. Tell us what’s wrong and where to find it.')}
       />
       <QuickMaintenanceForm
         properties={data.properties}

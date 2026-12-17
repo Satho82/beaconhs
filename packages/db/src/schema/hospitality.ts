@@ -245,6 +245,7 @@ export const maintenanceIssues = pgTable(
     completedAt: timestamp('completed_at', { withTimezone: true }),
     completedByTenantUserId: uuid('completed_by_tenant_user_id'),
     resolutionNotes: text('resolution_notes'),
+    ...softDelete,
     ...timestamps,
   },
   (t) => ({

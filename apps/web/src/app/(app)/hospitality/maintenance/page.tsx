@@ -48,6 +48,7 @@ export default async function MaintenanceQueue({
     : undefined
   const where = and(
     eq(maintenanceIssues.tenantId, ctx.tenantId),
+    isNull(maintenanceIssues.deletedAt),
     isNull(hospitalityRooms.deletedAt),
     isNull(hospitalityFloors.deletedAt),
     isNull(hospitalityBuildings.deletedAt),
@@ -184,48 +185,30 @@ export default async function MaintenanceQueue({
         title={translateValue('Maintenance queue')}
         description={translateValue('Guest and staff issues across active hotel rooms.')}
         actions={
-          can(ctx, 'maintenance.create') ? (
-            <Button asChild>
-              <Link href="/hospitality/maintenance/report">
-                {translateValue('+ Report maintenance issue')}
-              </Link>
-            </Button>
-          ) : undefined
+          <div className="flex flex-wrap gap-2">
+            {can(ctx, 'admin.data.export') && (
+              <Button variant="outline" asChild>
+                <a
+                  href={`${BASE}/export.csv?${new URLSearchParams(Object.entries(search).flatMap(([key, value]) => (typeof value === 'string' ? [[key, value]] : []))).toString()}`}
+                >
+                  {translateValue('Export CSV')}
+                </a>
+              </Button>
+            )}
+            {can(ctx, 'maintenance.create') ? (
+              <Button asChild>
+                <Link href="/hospitality/maintenance/report">
+                  {translateValue('+ Report maintenance issue')}
+                </Link>
+              </Button>
+            ) : null}
+          </div>
         }
       />
 
-      <section className="mt-5 rounded-2xl border border-teal-100 bg-gradient-to-br from-teal-50 via-white to-white p-5">
-        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
-          <div>
-            <p className="text-xs font-semibold tracking-[0.16em] text-teal-700 uppercase">
-              {translateValue('Hotel operations')} · {translateValue('Maintenance control')}
-            </p>
-            <h2 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">
-              {translateValue('Maintenance overview')}
-            </h2>
-            <p className="mt-1 max-w-2xl text-sm text-slate-600">
-              {translateValue(
-                'Guest defects, handover-created issues and the active maintenance queue in one accountable workspace.',
-              )}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2 text-sm">
-            <Link
-              className="rounded-lg border border-teal-200 bg-white px-3 py-2 font-semibold text-teal-700"
-              href="/equipment"
-            >
-              {translateValue('Asset register & PPM')}
-            </Link>
-            <Link
-              className="rounded-lg border border-teal-200 bg-white px-3 py-2 font-semibold text-teal-700"
-              href="/hospitality/maintenance/report"
-            >
-              {translateValue('Report issue')}
-            </Link>
-          </div>
-        </div>
-        <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-xl border border-white bg-white p-4 shadow-sm">
+      <section className="mt-5">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="uv-surface p-4">
             <p className="text-sm font-medium text-slate-600">{translateValue('All issues')}</p>
             <p className="mt-2 text-3xl font-semibold tracking-tight text-slate-950">
               {data.total}
@@ -234,7 +217,7 @@ export default async function MaintenanceQueue({
               {translateValue('Within the current property and search scope')}
             </p>
           </div>
-          <div className="rounded-xl border border-white bg-white p-4 shadow-sm">
+          <div className="uv-surface p-4">
             <p className="text-sm font-medium text-slate-600">
               {translateValue('Active in this view')}
             </p>
@@ -245,8 +228,10 @@ export default async function MaintenanceQueue({
               {translateValue('Excludes completed and closed records')}
             </p>
           </div>
-          <div className="rounded-xl border border-white bg-white p-4 shadow-sm">
-            <p className="text-sm font-medium text-slate-600">{translateValue('Critical')}</p>
+          <div className="uv-surface p-4">
+            <p className="text-sm font-medium text-slate-600">
+              {translateValue('Critical in this view')}
+            </p>
             <p className="mt-2 text-3xl font-semibold tracking-tight text-slate-950">
               {criticalIssues.length}
             </p>
@@ -254,9 +239,9 @@ export default async function MaintenanceQueue({
               {translateValue('Requires priority review')}
             </p>
           </div>
-          <div className="rounded-xl border border-white bg-white p-4 shadow-sm">
+          <div className="uv-surface p-4">
             <p className="text-sm font-medium text-slate-600">
-              {translateValue('Handover linked')}
+              {translateValue('Handover linked in this view')}
             </p>
             <p className="mt-2 text-3xl font-semibold tracking-tight text-slate-950">
               {handoverIssues.length}

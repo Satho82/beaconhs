@@ -17,8 +17,13 @@ describe('hotel maintenance lifecycle', () => {
     expect(canTransitionMaintenanceIssue('completed', 'closed')).toBe(true)
   })
 
-  it('blocks unsafe lifecycle jumps and reopening a closed issue', () => {
-    expect(canTransitionMaintenanceIssue('reported', 'completed')).toBe(false)
+  it('allows an issue to be completed directly when the work is done', () => {
+    expect(canTransitionMaintenanceIssue('reported', 'completed')).toBe(true)
+    expect(canTransitionMaintenanceIssue('acknowledged', 'completed')).toBe(true)
+    expect(canTransitionMaintenanceIssue('triaged', 'completed')).toBe(true)
+  })
+
+  it('blocks reopening a closed issue', () => {
     expect(canTransitionMaintenanceIssue('closed', 'in_progress')).toBe(false)
   })
 

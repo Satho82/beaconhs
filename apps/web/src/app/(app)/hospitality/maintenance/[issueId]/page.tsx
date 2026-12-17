@@ -1,6 +1,6 @@
 import { getGeneratedTranslations, getGeneratedValueTranslations } from '@/i18n/generated.server'
 import { isUuid } from '@/lib/list-params'
-import { and, count, desc, eq, ilike, or, sql } from 'drizzle-orm'
+import { and, count, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Badge, Button, Label, PageHeader, Select } from '@beaconhs/ui'
@@ -21,12 +21,13 @@ import { RawImage } from '@/components/raw-image'
 import { attachmentUrl } from '@/lib/attachment-url'
 import { PageContainer } from '@/components/page-layout'
 import { requireRequestContext } from '@/lib/auth'
-import { MAINTENANCE_STATUSES } from '@/lib/hospitality/maintenance'
+import { canTransitionMaintenanceIssue, MAINTENANCE_STATUSES } from '@/lib/hospitality/maintenance'
 import { assertTenantModuleEntitled } from '@/lib/module-entitlements/server'
 import { assertCan, can } from '@beaconhs/tenant'
 import { updateMaintenanceIssueAction } from '../../properties/actions'
 import { hospitalityPropertyWhere } from '@/lib/hospitality/property-access'
 import { attachMaintenanceEvidenceAction } from './actions'
+import { DeleteIssueButton } from './delete-issue-button'
 import { Pagination } from '@/components/pagination'
 import { pickString } from '@/lib/list-params'
 
@@ -94,6 +95,7 @@ export default async function IssuePage({
         and(
           eq(maintenanceIssues.tenantId, ctx.tenantId),
           eq(maintenanceIssues.id, issueId),
+          isNull(maintenanceIssues.deletedAt),
           hospitalityPropertyWhere(ctx, hospitalityProperties.id),
         ),
       )
@@ -180,9 +182,12 @@ export default async function IssuePage({
         title={r.summary}
         description={r.reference}
         actions={
-          <Button asChild variant="outline">
-            <Link href="/hospitality/maintenance">{translateValue('Back to queue')}</Link>
-          </Button>
+          <div className="flex gap-2">
+            {can(ctx, 'maintenance.delete') && <DeleteIssueButton issueId={r.id} />}
+            <Button asChild variant="outline">
+              <Link href="/hospitality/maintenance">{translateValue('Back to queue')}</Link>
+            </Button>
+          </div>
         }
       />
       <section className="mt-4 grid gap-3 rounded-lg border p-4 break-words sm:grid-cols-2 lg:grid-cols-4">
@@ -256,7 +261,9 @@ export default async function IssuePage({
           <Label>
             {translateHospitality('m_0b9da892d6faf0')}
             <Select name="status" defaultValue={selectedStatus}>
-              {MAINTENANCE_STATUSES.map((status) => (
+              {MAINTENANCE_STATUSES.filter((status) =>
+                canTransitionMaintenanceIssue(r.status, status),
+              ).map((status) => (
                 <option key={status} value={status}>
                   {translateValue(status.replaceAll('_', ' '))}
                 </option>
@@ -283,6 +290,11 @@ export default async function IssuePage({
               defaultValue={r.resolutionNotes ?? ''}
               className="bg-background mt-1 w-full rounded-md border px-3 py-2"
             />
+            <span className="text-muted-foreground text-xs">
+              {translateValue(
+                'Resolution notes are required when marking an issue completed or closed.',
+              )}
+            </span>
           </Label>
           <Button type="submit" className="sm:col-span-2">
             {translateHospitality('m_0727c17a09623c')}

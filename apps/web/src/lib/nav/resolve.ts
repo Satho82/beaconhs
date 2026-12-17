@@ -1,4 +1,4 @@
-import { isNavModuleEntitled } from './entitlements'
+import { isNavModuleEntitled, isPinnedFormEntitled } from './entitlements'
 import { approvedNavigation } from './approved-structure'
 // Server-side nav resolver.
 //
@@ -192,6 +192,7 @@ function resolveItem(
   if (item.kind === 'form') {
     const meta = formMeta.get(item.templateId)
     if (!meta || meta.key === LIFT_PLAN_TEMPLATE_KEY) return null // template deleted
+    if (!isPinnedFormEntitled(meta.key, entitledModules)) return null
     if (!canSeePinnedForm(ctx)) return null
     return {
       // A pinned app behaves like a native module: land on its list of entries

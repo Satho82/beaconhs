@@ -223,6 +223,7 @@ export const PERMISSION_CATALOGUE = [
   'maintenance.read',
   'maintenance.create',
   'maintenance.update',
+  'maintenance.delete',
   'maintenance.verify',
   'operational_tasks.read',
   'operational_tasks.manage',

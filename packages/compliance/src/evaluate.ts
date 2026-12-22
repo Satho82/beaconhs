@@ -24,6 +24,9 @@ import {
 import type { Database } from '@beaconhs/db'
 import {
   complianceObligations,
+  compliancePlannerItems,
+  compliancePlannerRecords,
+  compliancePlannerScheduleVersions,
   correctiveActions,
   documentAcknowledgments,
   documentVersions,
@@ -45,6 +48,7 @@ import {
   trainingRecords,
   trainingSkillAssignments,
 } from '@beaconhs/db/schema'
+import { plannerVersionCurrentCycle, type PlannerFrequency } from './planner-calendar'
 import { type AudienceItem, type ResolvedMember, resolveObligationAudience } from './audience'
 import {
   complianceDate,
@@ -161,6 +165,8 @@ export async function evaluateObligation(
       return evalEquipment(tx, tenantId, ob, today)
     case 'ppe_inspection':
       return evalPpe(tx, tenantId, ob, today)
+    case 'property_check':
+      return evalPropertyCheck(tx, tenantId, ob, today)
     case 'corrective_action':
       return evalCorrectiveAction(tx, tenantId, ob, today)
     case 'job_title_signoff':
@@ -168,6 +174,66 @@ export async function evaluateObligation(
     default:
       return empty()
   }
+}
+
+/** Evaluate property planner items from recorded completions, never inferred evidence. */
+async function evalPropertyCheck(tx: Tx, tid: string, ob: Ob, today: string): Promise<EvalResult> {
+  const [item] = await tx
+    .select()
+    .from(compliancePlannerItems)
+    .where(
+      and(
+        eq(compliancePlannerItems.tenantId, tid),
+        eq(compliancePlannerItems.obligationId, ob.id),
+        isNull(compliancePlannerItems.archivedAt),
+      ),
+    )
+    .limit(1)
+  if (!item || ob.targetRef?.propertyId !== item.propertyId) return empty()
+  const records = await tx
+    .select({
+      dueOn: compliancePlannerRecords.dueOn,
+      completedAt: compliancePlannerRecords.completedAt,
+    })
+    .from(compliancePlannerRecords)
+    .where(
+      and(eq(compliancePlannerRecords.tenantId, tid), eq(compliancePlannerRecords.itemId, item.id)),
+    )
+  const versions = await tx
+    .select()
+    .from(compliancePlannerScheduleVersions)
+    .where(
+      and(
+        eq(compliancePlannerScheduleVersions.tenantId, tid),
+        eq(compliancePlannerScheduleVersions.itemId, item.id),
+      ),
+    )
+  const cycle = plannerVersionCurrentCycle(
+    versions.map((v) => ({
+      firstDueOn: v.firstDueOn,
+      untilOn: v.untilOn,
+      frequency: v.frequency as PlannerFrequency,
+    })),
+    records.map((r) => r.dueOn),
+    today,
+  )
+  const latest = records
+    .filter((r) => r.dueOn <= today)
+    .sort((a, b) => b.dueOn.localeCompare(a.dueOn))[0]
+  return tally(
+    [
+      {
+        key: `property-check:${item.id}`,
+        label: ob.title,
+        personId: null,
+        subjectRef: { propertyId: item.propertyId, itemId: item.id },
+        status: cycle.status,
+        dueOn: cycle.dueOn,
+        completedOn: latest?.completedAt.toISOString().slice(0, 10) ?? null,
+      },
+    ],
+    cycle.dueOn ? new Date(`${cycle.dueOn}T00:00:00.000Z`) : null,
+  )
 }
 
 // ---- per_person adapters --------------------------------------------------

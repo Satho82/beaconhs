@@ -265,6 +265,9 @@ export const PERMISSION_CATALOGUE = [
   'compliance.read',
   'compliance.manage',
   'compliance.assign',
+  // Create, amend and archive property compliance planner items.
+  'compliance.planner.manage',
+  'compliance.planner.complete',
   // Reports
   'reports.read',
   'reports.builder',
@@ -438,6 +441,8 @@ export const BUILTIN_ROLES: Record<
       'compliance.read',
       'compliance.manage',
       'compliance.assign',
+      'compliance.planner.manage',
+      'compliance.planner.complete',
       'reports.read',
       'reports.builder',
       'reports.schedule',

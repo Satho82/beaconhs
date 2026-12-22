@@ -85,6 +85,7 @@ export function planComplianceTargetLock(
       return target('ppe_type', ref.ppeTypeId, 'PPE type')
     case 'job_title_signoff':
       return target('job_title', ref.jobTitleId, 'job title')
+    case 'property_check':
     case 'journal':
     case 'hazard_assessment':
     case 'corrective_action':

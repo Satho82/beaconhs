@@ -42,6 +42,8 @@ describe('attachment tenant integrity manifest', () => {
           // Migration 0049 likewise installs the Maintenance evidence
           // composite tenant FK directly.
           key !== 'maintenance_issue_attachments.attachment_id' &&
+          // Migration 0069 installs this composite tenant FK directly.
+          key !== 'compliance_planner_evidence.attachment_id' &&
           // This immutable outbox snapshot is written only after the live
           // attachment row is deleted, so an FK back to attachments would
           // make the durable deletion trigger impossible by construction.
@@ -53,6 +55,19 @@ describe('attachment tenant integrity manifest', () => {
     ).sort()
     expect(declared).toEqual(discovered)
     expect(new Set(declared).size).toBe(declared.length)
+  })
+
+  it('ties planner evidence to attachments within the same tenant', () => {
+    const table = getTableConfig(schema.compliancePlannerEvidence)
+    const attachmentLink = table.foreignKeys.find((foreignKey) => {
+      const target = foreignKey.reference()
+      return (
+        getTableConfig(target.foreignTable).name === 'attachments' &&
+        target.columns.map((column) => column.name).join(',') === 'tenant_id,attachment_id' &&
+        target.foreignColumns.map((column) => column.name).join(',') === 'tenant_id,id'
+      )
+    })
+    expect(attachmentLink).toBeDefined()
   })
 
   it('does not declare redundant simple attachments.id foreign keys', () => {

@@ -477,6 +477,13 @@
       "when": 1792680000000,
       "tag": "0068_maintenance_soft_delete",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1792680001000,
+      "tag": "0069_compliance_planner",
+      "breakpoints": true
     }
   ]
 }

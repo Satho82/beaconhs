@@ -5,6 +5,7 @@ import { ModuleSubNav } from '@/components/module-admin/module-sub-nav'
 
 const TABS = [
   { key: 'overview', label: 'Overview', href: '/compliance' },
+  { key: 'planner', label: 'Planner', href: '/compliance/planner' },
   { key: 'obligations', label: 'Obligations', href: '/compliance/obligations' },
   { key: 'by-person', label: 'By person', href: '/compliance/by-person' },
   { key: 'aging', label: 'Aging', href: '/compliance/aging' },
@@ -12,7 +13,8 @@ const TABS = [
   { key: 'mine', label: 'Mine', href: '/compliance/mine' },
 ]
 
-type ComplianceTab = 'overview' | 'obligations' | 'by-person' | 'aging' | 'expiring' | 'mine'
+type ComplianceTab =
+  'planner' | 'overview' | 'obligations' | 'by-person' | 'aging' | 'expiring' | 'mine'
 
 // `canReadAll` = the viewer holds `compliance.read` (the org-wide hub). Without
 // it, a person only ever sees their own obligations, so we hide the org tabs and

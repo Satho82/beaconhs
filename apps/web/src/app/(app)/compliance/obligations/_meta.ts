@@ -155,6 +155,7 @@ export const KIND_META: Record<ObligationKind, KindMeta> = {
 // or ETL-only obligations) but still need a clean label when shown read-only.
 const SYSTEM_KIND_LABELS: Record<string, string> = {
   corrective_action: 'Corrective actions',
+  property_check: 'Property checks',
 }
 
 export function kindLabel(kind: string): string {

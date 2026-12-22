@@ -2,6 +2,26 @@ import type { ManualArticle } from '../types'
 
 export const HOSPITALITY_ARTICLES: ManualArticle[] = [
   {
+    slug: 'compliance-planner',
+    title: 'Plan hotel compliance checks',
+    group: 'Everyday tasks',
+    iconKey: 'clipboard-check',
+    summary: 'Schedule recurring checks, sign them off and review supporting documents.',
+    keywords: ['compliance', 'planner', 'checks', 'frequency', 'evidence'],
+    requiredPermission: 'compliance.read',
+    body: `
+# Plan hotel compliance checks
+
+Open **Compliance → Planner** and choose a hotel and year. Each row shows a check and its frequency. Select a month to see its due dates, sign-offs and uploaded documents. Green means all checks scheduled in that month are complete; amber means a check is due today; red means at least one is overdue. Grey shows future or unscheduled months.
+
+Managers with planner management permission can create, edit or archive checks for hotels they can access. Choose the first due date, frequency, responsible person or team, and whether a signature or document is required. Changing a schedule preserves earlier records and applies the new frequency from a future start date. Archived items can be shown using the filter and retain their history.
+
+To import a list, save a spreadsheet as CSV using the column names shown on the import form. Choose the hotel, review the preview and correct any errors before confirming. Import does not create historical sign-offs.
+
+People with planner completion permission can select a scheduled date and record a sign-off and/or upload evidence, according to the check's evidence rule. The application records their name and the time; a sign-off is an acknowledgement, not a handwritten signature. Ask an administrator to grant planner permissions and hotel access when needed.
+`,
+  },
+  {
     slug: 'hospitality-diary-schedules',
     title: 'Schedule recurring diary tasks',
     group: 'Everyday tasks',

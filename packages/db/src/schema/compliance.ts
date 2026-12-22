@@ -46,6 +46,7 @@ export const complianceSourceModule = pgEnum('compliance_source_module', [
   'ppe_inspection', // PPE of a type stays within its inspection/expiry cadence
   'job_title_signoff', // people with a title acknowledge a task
   'corrective_action',
+  'property_check',
   // Frequency activity: people each produce/sign a hazard assessment on a cadence
   // (replaces the legacy "Hazard ID — Signatures" report).
   'hazard_assessment',

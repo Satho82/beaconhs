@@ -121,6 +121,10 @@ export const PROPERTY_REPORTING_TABLES = new Set([
   'risk_hazards',
   'risk_assessment_signoffs',
   'risk_assessment_versions',
+  'compliance_planner_schedule_versions',
+  'compliance_planner_items',
+  'compliance_planner_records',
+  'compliance_planner_evidence',
   'maintenance_issues',
   'maintenance_issue_attachments',
   'maintenance_work_orders',
@@ -299,6 +303,11 @@ CREATE POLICY tenant_write_delete ON ${table}
                                               ? hospitalityHandoverChildPredicate(table)
                                               : table === 'risk_assessments' ||
                                                   table === 'risk_assessment_signoffs' ||
+                                                  table ===
+                                                    'compliance_planner_schedule_versions' ||
+                                                  table === 'compliance_planner_items' ||
+                                                  table === 'compliance_planner_records' ||
+                                                  table === 'compliance_planner_evidence' ||
                                                   table === 'operational_task_schedules' ||
                                                   table === 'manager_signoffs' ||
                                                   table === 'hospitality_buildings'
@@ -416,6 +425,10 @@ export const TENANT_SCOPED_TABLES = [
   'hospitality_floors',
   'hospitality_rooms',
   'qr_targets',
+  'compliance_planner_schedule_versions',
+  'compliance_planner_items',
+  'compliance_planner_records',
+  'compliance_planner_evidence',
   'maintenance_issues',
   'maintenance_issue_attachments',
   'hospitality_handovers',

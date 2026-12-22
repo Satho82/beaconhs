@@ -34,6 +34,9 @@ export async function canReadInspectionComplianceAttachment(
       OR EXISTS (SELECT 1 FROM document_versions v WHERE v.tenant_id=d.tenant_id AND v.document_id=d.id
         AND ${attachmentId}::uuid IN (v.content_attachment_id,v.docx_attachment_id,v.pdf_attachment_id))
     )
+    UNION
+    SELECT 'planner:' || e.id::text FROM compliance_planner_evidence e
+    WHERE e.tenant_id=${ctx.tenantId} AND e.attachment_id=${attachmentId}::uuid
     LIMIT 1001`
   const parents = await withSuperAdmin(db, (tx) => tx.execute<{ id: string }>(links))
   if (parents.length > 1000) return false
